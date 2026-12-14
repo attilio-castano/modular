@@ -74,6 +74,11 @@ h1 em{font-weight:400;color:var(--accent);white-space:nowrap}
 .read p+p,section>p+p,section>h3+p,section>p+details,section>ol+p{margin-top:18px}
 p,li,dd{text-wrap:pretty}
 .read p:first-child{font-size:1.15em;line-height:1.5}
+.routes{margin:26px 0 18px;border-top:1px solid var(--line);font:16px/1.45 var(--sans)}
+.routes a{display:grid;grid-template-columns:12em 1fr;gap:3px 14px;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.routes span{font-size:14px;color:var(--muted)}
+.routes b{font-weight:550;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
+.routes a:hover b{text-decoration-thickness:2px}
 strong{font-weight:650}
 section{margin-top:74px}
 h2{font-size:clamp(35px,4.1vw,50px);line-height:1.12;text-wrap:balance}
@@ -160,6 +165,7 @@ footer a{white-space:nowrap}
   section{margin-top:58px}
 }
 @media(max-width:610px){
+  .routes a{grid-template-columns:1fr}
   body{font-size:18px}
   .bar{height:55px;font-size:14px}
   .brand{gap:6px}
@@ -322,9 +328,15 @@ footer a{white-space:nowrap}
 <div class="read">
   <p>Imagine sending the same prompt to MAX twice. First your request runs alone. Then it shares a batch with thirty others. Should you get the same answer?</p>
   <p>For greedy decoding, I’d like the same tokens in the same order. For sampling, I might care about the probability of each next token. If I’m chasing a bug, I might want to replay one run exactly.</p>
-  <p>Each promise gives the compiler and scheduler different freedoms. MAX might group operations differently, split work across more threads or move a request between batches. Which of those choices can change what I see?</p>
+  <p>Each promise gives the compiler and scheduler different freedoms. Which changes can I actually see?</p>
   <p><strong>Could an inference compiler produce evidence that an optimization keeps a particular promise?</strong></p>
   <p>I built a proof checker in Mojo, connected it to an experimental MAX compiler pass and followed a decoding decision across two batches.</p>
+  <p>With a few deliberate edits, I made two graphs agree on the wrong answer and got an unchanged kernel to resume one cache position too early. The biggest surprise came when a proof failed. It led me to the precise guarantee a scheduler could provide to make a shortcut valid.</p>
+  <div class="routes" role="navigation" aria-label="Start with a topic">
+    <a href="#proof"><span>Formal verification</span><b>What does a proof look like in Mojo?</b></a>
+    <a href="#fusion"><span>Compiler optimizations</span><b>Two programs agree. Are they right?</b></a>
+    <a href="#handoff"><span>Inference and scheduling</span><b>Same kernel, different cache position</b></a>
+  </div>
   <p class="fine">The controls illustrate recorded outcomes. <a href="source.html">Browse the Mojo source</a>. To check the proofs yourself, <a href="#replay">run the Mojo examples</a>.</p>
 </div>
 
@@ -444,7 +456,7 @@ g.roots.append(g.pis([a, b, g.variable(same)], g.eq(a, b)))</code></pre>
 <section id="handoff">
   <div class="eyebrow">04 / Across batches</div>
   <h2>Same kernel, different cache position</h2>
-  <p>Return to the complete row. One draft survived and the target contributes one more token. Starting at 578, we commit two tokens and should resume at <strong>580</strong>.</p>
+  <p>Suppose a request has 578 tokens in its cache. In one step of speculative decoding, the target model accepts one draft token and contributes one more. We commit two tokens and should resume at <strong>580</strong>.</p>
   <p>To overlap work, the host has already reserved space for seven drafts and one guaranteed token. Its provisional cache length is <strong>586</strong>. The next batch adds the accepted count and subtracts a width.</p>
   <p>The draft model generated eight proposals, the previous step verified seven and the current step uses four. Which width should we subtract?</p>
   <figure class="experiment" aria-label="Choose a tensor to correct the reserved cache length">
