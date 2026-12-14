@@ -1,5 +1,9 @@
 <!-- rumdl-disable-file MD033 MD041 MD075 -->
 
+> **Independent research on this branch** · [Native verification in Mojo and MAX](research/README.md)
+> explores how a compiler can check a proof before accepting an optimization.
+> Start with a small Mojo example or inspect the experimental `mo-opt` pass.
+
 <div align="center">
     <img src="https://modular-assets.s3.us-east-1.amazonaws.com/images/modular-banner-github.png">
 
