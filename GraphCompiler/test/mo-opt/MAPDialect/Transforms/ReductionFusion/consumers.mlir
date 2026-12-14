@@ -1,4 +1,19 @@
-// RUN: mo-opt %s --mogg-import-packages="mojo-pkg-paths=%kernel_api_test_pkg" --mo-to-map --map-fuse-reductions | FileCheck %s
+// RUN: mo-opt %s --mogg-import-packages="mojo-pkg-paths=%kernel_api_test_pkg" --mo-to-map --map-fuse-reductions | FileCheck %s --implicit-check-not=map.fold_
+// RUN: mo-opt %s --mogg-import-packages="mojo-pkg-paths=%kernel_api_test_pkg" --mo-to-map=emit-fold-evidence --map-fuse-reductions | FileCheck %s --check-prefix=EVIDENCE
+
+// A later fusion retires the previous claim. The unary cases record the
+// direct and mapped slots after compaction. Multi-output folds abstain.
+// EVIDENCE-LABEL: mo.graph @chain
+// EVIDENCE-NOT: map.fold_
+// EVIDENCE-LABEL: mo.graph @sideOutput
+// EVIDENCE: map.fold_forwarding = array<i32: 0, 1, 2>
+// EVIDENCE-NOT: map.fold_owners
+// EVIDENCE-LABEL: mo.graph @widenArgMaxIndex
+// EVIDENCE: map.fold_forwarding = array<i32: 1, 0, 1>
+// EVIDENCE-NOT: map.fold_owners
+// EVIDENCE-LABEL: mo.graph @oneField
+// EVIDENCE-NOT: map.fold_
+// EVIDENCE-LABEL: mo.graph @sinksPastInput
 
 // A consumer over the per-row space ([M, 1]) that reads a per-row result at
 // its own index becomes row-level ops after the fold, indexed by the row. It

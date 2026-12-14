@@ -159,6 +159,13 @@ bool sameDevice(Operation *a, Operation *b) {
 // Records `src` as fused into `dst`, in dataflow order: a producer before the
 // rowwise, a consumer after it.
 void stampFusion(IterRowwiseOp dst, IterOpInterface src, bool isProducer) {
+  // Rebuilding a kernel copies discardable attributes even when the stores
+  // they describe disappear. Retire both claims on every fusion. The unary
+  // consumer case can issue fresh evidence after output compaction.
+  if (!dst->getDiscardableAttrDictionary().empty()) {
+    dst->removeDiscardableAttr("map.fold_owners");
+    dst->removeDiscardableAttr("map.fold_forwarding");
+  }
   MLIRContext *ctx = dst->getContext();
   SmallVector<Operation *, 2> ops = {src.getOperation(), dst};
   if (!isProducer)
@@ -303,6 +310,42 @@ IterRowwiseOp dropUnreadOutputs(IterRowwiseOp dst, RewriterBase &rewriter) {
                                  .getOperation());
 }
 
+// A single published fold field now feeds a unary call at the row index.
+// Record [field, direct output + 1 (zero if dropped), call output + 1].
+// Only describe the wiring. Checking the old and new calls is the reader's job.
+void recordFoldForwarding(IterRowwiseOp dst, DenseI32ArrayAttr owners,
+                          Value forwarded, RewriterBase &rewriter) {
+  auto field = dyn_cast<OpResult>(forwarded);
+  if (!field || !isa<IterReduceOp>(field.getOwner()) ||
+      field.getOwner()->getParentOp() != dst ||
+      field.getOwner()->getNumResults() != owners.size() ||
+      owners[field.getResultNumber()] != 1)
+    return;
+
+  int32_t direct = 0, mapped = 0;
+  for (unsigned i = 0; i < dst.getOutputBlockArgs().size(); ++i) {
+    auto store = perRowStore(dst, i);
+    if (!store)
+      return;
+    if (store.getValue() == forwarded) {
+      if (direct)
+        return;
+      direct = i + 1;
+      continue;
+    }
+    auto call = store.getValue().getDefiningOp<CallElementwiseOp>();
+    if (!call || mapped || call.getIndex() != dst.getRowArg() ||
+        call.getArgs().size() != 1 || call.getArgs().front() != forwarded)
+      return;
+    mapped = i + 1;
+  }
+  if (mapped)
+    dst->setDiscardableAttr(
+        "map.fold_forwarding",
+        rewriter.getDenseI32ArrayAttr(
+            {static_cast<int32_t>(field.getResultNumber()), direct, mapped}));
+}
+
 IterRowwiseOp fuseConsumer(IterRowwiseOp dst, IterElementwiseOp consumer,
                            RewriterBase &rewriter) {
   if (needsSink(dst, consumer))
@@ -330,6 +373,12 @@ IterRowwiseOp fuseConsumer(IterRowwiseOp dst, IterElementwiseOp consumer,
   Value consumerResult = consumer.getResult(0);
   bool storesToBuffer = isa<MO::ChainType>(consumerResult.getType());
   unsigned numOutputs = dst.getOutputBlockArgs().size();
+  auto owners =
+      dst->getDiscardableAttrOfType<DenseI32ArrayAttr>("map.fold_owners");
+  Value forwarded;
+  if (owners && !storesToBuffer && numOutputs == 1 &&
+      consumer.getInputs().size() == 1 && storedValues.size() == 1)
+    forwarded = storedValues.begin()->second;
   auto all = llvm::to_vector(llvm::seq<unsigned>(0, numOutputs));
   IterRowwiseOp newDst = rebuildWithOutputs(
       dst, all,
@@ -365,7 +414,10 @@ IterRowwiseOp fuseConsumer(IterRowwiseOp dst, IterElementwiseOp consumer,
     rewriter.replaceAllUsesWith(consumerResult, newDst.getResult(numOutputs));
   rewriter.eraseOp(consumer);
   IterOpInterface(newDst).dedupeInputs(rewriter);
-  return dropUnreadOutputs(newDst, rewriter);
+  newDst = dropUnreadOutputs(newDst, rewriter);
+  if (forwarded)
+    recordFoldForwarding(newDst, owners, forwarded, rewriter);
+  return newDst;
 }
 
 // Whether a load whose index is loop dimensions `dims` reads the element at

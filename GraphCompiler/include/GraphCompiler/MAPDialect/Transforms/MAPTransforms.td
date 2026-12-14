@@ -157,6 +157,13 @@ def FuseReductions : Pass<"map-fuse-reductions", "MO::GraphOp"> {
     rows, with a map phase, reads at its own row runs at the start of that
     kernel's row; its own map phase, if the later kernel reads its output at
     the same element, becomes a `map.iter.cache`.
+
+    Each fusion invalidates discardable fold evidence. For a single published
+    field with map.fold_owners feeding a unary row call, the fuser can record
+    map.fold_forwarding after removing dead stores. Its entries are the fold
+    field number, the surviving direct output slot plus one (zero if removed)
+    and the call output slot plus one. Check this candidate against both IRs
+    before relying on it. Missing evidence makes no claim.
   }];
 
   let dependentDialects = [
