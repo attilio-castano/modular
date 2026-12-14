@@ -7,7 +7,10 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 
 const file = path.resolve(process.argv[2]);
-const programs = path.join(path.dirname(file), "programs");
+const directory = path.dirname(file);
+const site = fs.existsSync(path.join(directory, "release.json"));
+const tour = site ? path.join(directory, "..", "native-max") : directory;
+const programs = path.join(tour, "programs");
 const complete = fs.existsSync(programs);
 const source = name => fs.readFileSync(path.join(programs, name), "utf8");
 
@@ -68,7 +71,7 @@ async function check(browser, width, colorScheme="light") {
   await page.click('nav a[href="#proof"]');
   assert.equal(await page.isVisible(".jump nav"),false);
   assert.ok(await page.locator("#proof h2").evaluate(h=>h.getBoundingClientRect().top>=55));
-  const first = fs.readFileSync(path.join(path.dirname(file),"first_proof.mojo"),"utf8");
+  const first = fs.readFileSync(path.join(tour,"first_proof.mojo"),"utf8");
   for (const [term,status] of [["back","ACCEPTED"],["same","MISMATCH"],["free","INVALID"]]) {
     await click("term",term);
     assert.equal(await read("#check-line"),"assert_equal(check(p, g), "+status+")");
@@ -122,7 +125,34 @@ async function check(browser, width, colorScheme="light") {
   await page.waitForURL("**#replay");
   for (const link of await page.locator("a").evaluateAll(links=>links.map(a=>a.getAttribute("href")))) {
     if (link.startsWith("#")) assert.ok(ids.includes(link.slice(1)),link);
+    else if (site && link.startsWith("https://github.com/")) continue;
     else assert.ok(fs.existsSync(path.join(path.dirname(file),link)),link);
+  }
+  if (site) {
+    await inspect("replay", "#replay");
+    const release = JSON.parse(fs.readFileSync(path.join(directory, "release.json"), "utf8"));
+    const download = page.locator(".actions a[download]");
+    assert.equal(await download.getAttribute("href"), release.file);
+    if (width === 1440) {
+      const [zip] = await Promise.all([page.waitForEvent("download"), download.click()]);
+      assert.equal(zip.suggestedFilename(), release.file);
+      const hash = createHash("sha256").update(fs.readFileSync(await zip.path())).digest("hex");
+      assert.equal(hash, release.archive_sha256);
+    }
+    await page.click('.actions a[href="source.html"]');
+    assert.equal(await page.locator(".files a").count(), 54);
+    await inspect("source", "h1");
+    await page.click('main p a[href="first_proof.html"]');
+    assert.equal(await page.textContent(".listing code"), first);
+    await inspect("listing", "h1");
+    await page.click('nav a[href="guide.html"]');
+    assert.ok((await read("main")).includes("mojo run demo.mojo"));
+    await inspect("guide", "h1");
+    await page.click('main a[href="appendix.html"]');
+    assert.equal(await page.locator("main table").count(), 2);
+    await inspect("appendix", "h1");
+    await page.click('main a[href="index.html"]');
+    assert.ok(await page.isVisible("#proof-code"));
   }
   assert.deepEqual(errors,[]);
   await context.close();

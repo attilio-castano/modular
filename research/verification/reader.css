@@ -1,0 +1,35 @@
+/* Companion pages inherit the interactive article's type, palette and spacing. */
+.bar, main, footer { max-width: 750px }
+.bar a { font-weight: 600; min-height: 44px; display: flex; align-items: center }
+.bar a:hover { text-decoration: underline }
+main { margin-top: clamp(30px, 6vw, 64px) }
+h1 { font-size: clamp(36px, 6vw, 57px); text-wrap: balance }
+h2 { font-size: clamp(28px, 4vw, 38px); margin-top: 1.3em }
+main p, main pre, main ol, main ul, main table { margin-block: 1.1em }
+main pre { white-space: pre-wrap; overflow-wrap: anywhere }
+main table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font: 16px/1.45 var(--sans);
+}
+th, td { padding: 10px; border-bottom: 1px solid var(--line); text-align: left }
+th { background: var(--wash) }
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(214px, 100%), 1fr));
+  gap: 0 15px;
+  padding: 0;
+  list-style: none;
+}
+.files li { margin: 0; border-bottom: 1px solid var(--line) }
+.files a { display: block; padding: 12px 0; font: 15px/1.4 var(--mono) }
+.folder { font: 600 17px/1.4 var(--sans); letter-spacing: 0; margin-top: 2em }
+.filename { font: 500 clamp(23px, 4vw, 37px)/1.2 var(--mono) }
+.filename, .folder, .files, main code { overflow-wrap: anywhere }
+main:has(.listing) { max-width: var(--page) }
+.listing { tab-size: 4; line-height: 1.55 }
+@media (max-width: 610px) {
+  ol, ul { padding-left: 24px }
+  main pre { padding: 14px }
+}
