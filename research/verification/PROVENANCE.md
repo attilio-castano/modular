@@ -41,6 +41,10 @@ and peak memory. Its final check pins two [historical editions](RESULTS.md#inter
 The current HTML differs from both. A matching data digest alone cannot
 establish that a proof is valid or that a compiler ran the checked program.
 
+The [reader edition](PUBLICATION.md) instead fingerprints the projection
+tour's code and example inputs separately from the downloadable ZIP.
+It has its own checksum and does not change either historical record.
+
 ## Source and distribution
 
 - The work under `research/verification/` includes the experiment's Mojo

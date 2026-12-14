@@ -47,6 +47,7 @@ correctness of later code generation, GPU execution or a running server.
 
 [What the checker assumes](verification/CORRESPONDENCE.md) ·
 [Source and evidence provenance](verification/PROVENANCE.md) ·
+[Offline reader edition](verification/PUBLICATION.md) ·
 [Recorded measurements](verification/measurements.json) ·
 [Run with local MAX](verification/README.md#run-with-local-max)
 
