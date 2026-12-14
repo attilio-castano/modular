@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Exploring native formal verification in Mojo and MAX · Attilio Castano</title>
+<style>
+:root {
+  --paper:#fbfaf6; --ink:#172e30; --muted:#506363; --line:#ccd5ce;
+  --accent:#006956; --pale:#ddefe7; --warm:#a03918; --peach:#fbe7db;
+  --wash:#f1f3ec; --code:#102b2c; --white:#fffefa;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  --mono:"SFMono-Regular",Menlo,Consolas,monospace;
+  --measure:690px; --plate:902px; --page:1060px;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:88px;accent-color:var(--accent)}
+body{margin:0;background:var(--paper);color:var(--ink);font:20px/1.63 var(--serif);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+button,summary,input,label{cursor:pointer}
+button{color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+button,summary{touch-action:manipulation}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:4;background:var(--paper);border-bottom:1px solid var(--line)}
+.bar,main,footer{width:min(var(--page),90%);margin:auto}
+.bar,.brand,.right,.jump a,.run,.actions{display:flex;align-items:center}
+.bar{height:64px;justify-content:space-between;font:500 15px/1.2 var(--sans)}
+.bar a,.bar summary{text-decoration:none}
+.brand{gap:11px;color:var(--ink);font-weight:650;letter-spacing:-.02em}
+.brand svg{width:31px;height:30px;color:var(--accent)}
+.brand span{font-weight:400;color:var(--muted);letter-spacing:0;border-left:1px solid var(--line);padding-left:12px}
+.right{gap:28px}
+.run{font-weight:600;min-height:44px}
+.run svg{width:15px;margin-left:8px}
+.jump{position:relative}
+.jump summary{display:flex;align-items:center;gap:9px;min-height:44px;list-style:none}
+.jump summary::-webkit-details-marker{display:none}
+.jump summary:after{content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-2px) rotate(45deg)}
+.jump[open] summary:after{transform:translateY(2px) rotate(225deg)}
+.jump nav{position:absolute;right:0;top:calc(100% + 7px);width:min(322px,94vw);padding:10px 17px;background:var(--paper);border:1px solid var(--line);box-shadow:0 9px 24px #12392f12;max-height:75vh;overflow-y:auto}
+.jump a{min-height:44px;border-bottom:1px solid var(--line);color:var(--ink)}
+.jump a:last-child{border:0}
+.jump a:hover,.jump a[aria-current]{color:var(--accent);text-decoration:underline}
+#progress{height:2px;position:absolute;bottom:-1px;left:0;background:var(--accent);width:100%;transform:scaleX(0);transform-origin:left}
+.mast{padding-top:clamp(38px,3.8vw,54px)}
+.byline,.eyebrow,.micro,.figure-no{font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.095em;color:var(--accent)}
+.byline,.eyebrow{display:flex;align-items:center;gap:14px}
+.byline::before,.eyebrow::after{content:"";height:1px;background:currentColor;width:38px}
+.byline time{color:var(--muted);font-weight:400}
+h1,h2,h3,p,pre,figure{margin:0}
+h1,h2{font-family:var(--serif);font-weight:400;letter-spacing:-.047em;line-height:1.08}
+h1{font-size:clamp(44px,6.3vw,79px);margin:20px 0 22px;max-width:1030px}
+h1 em{font-weight:400;color:var(--accent);white-space:nowrap}
+.deck{font:400 clamp(20px,2.1vw,27px)/1.4 var(--sans);letter-spacing:-.018em;color:var(--muted);max-width:815px;text-wrap:pretty}
+.cover{margin:35px 0 0}
+.drawing{background-color:#ecf2eb;color:#183937;border-block:1px solid #b6c9bc;background-image:radial-gradient(#cad7cc 0.86px, transparent .9px);background-size:15px 15px}
+.drawing svg{display:block;width:100%;height:auto}
+.cover figcaption,.explainer,figcaption,.fine,footer{font:400 15px/1.53 var(--sans);color:var(--muted)}
+.cover figcaption{display:flex;gap:20px;padding:0;margin-top:14px}
+.figure-no{white-space:nowrap;padding-top:2px}
+.read,section>p,section>h2,section>.eyebrow,section>h3,section>details,section>ol,section>dl,section>pre,section>.equation,section>.actions{max-width:var(--measure);margin-inline:auto}
+.read{margin-top:41px}
+.read p+p,section>p+p,section>h3+p,section>p+details,section>ol+p{margin-top:18px}
+p,li,dd{text-wrap:pretty}
+.read p:first-child{font-size:1.15em;line-height:1.5}
+strong{font-weight:650}
+section{margin-top:74px}
+h2{font-size:clamp(35px,4.1vw,50px);line-height:1.12;text-wrap:balance}
+section>h2{margin-top:14px;margin-bottom:23px}
+h3,dt{font:640 1.02em/1.35 var(--sans);letter-spacing:-.02em}
+section>h3{margin-top:35px}
+code,pre{font-family:var(--mono)}
+code{font-size:.84em;overflow-wrap:anywhere}
+p code,li code,dd code{background:var(--wash);padding:1px 3px}
+pre{background:var(--code);color:#f8f8ef;line-height:1.65;font-size:15px;padding:20px 23px;overflow-x:auto;tab-size:4}
+pre code{font-size:inherit;overflow-wrap:normal}
+pre b{color:#8fe4be;font-weight:500}
+pre mark{background:#654128;color:#ffe4c9;padding-block:3px}
+section>pre,section>.equation{margin-block:24px}
+.equation{font-size:1.26em;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums;color:var(--accent);padding:15px 5px;border-block:1px solid var(--line)}
+.equation small{font:400 15px/1.5 var(--sans);display:block;color:var(--muted);margin-top:9px}
+.experiment{width:min(100%,var(--plate));margin:34px auto;background:var(--wash);border-block:1px solid var(--line);font:16px/1.5 var(--sans)}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;padding:18px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.controls strong{font-size:16px;letter-spacing:-.015em}
+.choices{display:flex;gap:4px;flex-wrap:wrap}
+.choices button,.actions a{font:550 14px/1.25 var(--sans);padding:10px 13px;min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:5px}
+.choices button[aria-pressed=true],.actions a:first-child{color:var(--paper);background:var(--accent);border-color:var(--accent)}
+.choices button:hover,.actions a:hover{border-color:var(--accent)}
+.choices button:active{transform:translateY(1px)}
+.outcome{display:flex;gap:16px;align-items:baseline;padding:19px 24px;border-top:1px solid var(--line);background:var(--pale)}
+.outcome[data-fail=true]{background:var(--peach)}
+.outcome strong{font:650 13px/1.55 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.outcome[data-fail=true] strong{color:var(--warm)}
+figcaption{padding:14px 24px}
+.note{border-block:1px solid var(--line);font:16px/1.55 var(--sans);margin-block:24px}
+.note summary{font-weight:600;padding:15px 0;color:var(--accent)}
+.note p,.note pre{margin-bottom:18px}
+.note p+p{margin-top:12px}
+.stage{padding:22px 24px}
+.plot{display:block;max-width:550px;width:100%;margin:auto;overflow:visible}
+.plot text{fill:var(--ink);font:500 16px var(--mono);text-anchor:middle}
+.plot text.label{fill:var(--muted);font:14px var(--sans)}
+.plot .edge{stroke:var(--muted);stroke-width:1.4;fill:none}
+.plot .active{stroke:var(--accent);stroke-width:3}
+.plot .gap{stroke:var(--warm);stroke-dasharray:4 4}
+.plot .box{fill:var(--paper);stroke:var(--line)}
+.plot .selected{fill:var(--pale);stroke:var(--accent);stroke-width:2}
+.plot .absent{fill:var(--peach);stroke:var(--warm)}
+.values{display:flex;justify-content:center;gap:0;font-size:14px;text-align:center;color:var(--muted);margin:20px 0 0}
+.values>div{flex:1;border-right:1px solid var(--line)}
+.values>div:last-child{border:0}
+.values b{display:block;font:600 27px/1.45 var(--mono);color:var(--accent)}
+.values b.bad{color:var(--warm)}
+.check{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:14px;min-height:44px}
+.check input{width:18px;height:18px;flex:none}
+#call,.annotation{text-align:center;color:var(--muted);display:block;margin:14px 0 0;font-size:14px}
+#call b{color:var(--ink)}
+.breakdown{max-width:var(--measure);margin:26px auto;border-top:1px solid var(--line);font:17px/1.5 var(--sans)}
+.breakdown div{display:grid;grid-template-columns:64px auto;align-items:baseline;gap:16px;border-bottom:1px solid var(--line);padding:13px 0}
+.breakdown b{font:400 36px var(--serif);color:var(--accent);font-variant-numeric:lining-nums tabular-nums}
+dl,dd{margin:0}
+dt{margin:28px 0 7px}
+section>ol{margin-block:20px;padding-left:25px}
+li+li{margin-top:9px}
+.actions{gap:10px;flex-wrap:wrap;margin-block:20px}
+.actions a{display:inline-flex;align-items:center;text-decoration:none}
+footer{display:flex;justify-content:space-between;gap:24px;align-items:baseline;border-top:1px solid var(--line);margin:72px auto 0;padding:23px 0 48px}
+footer a{white-space:nowrap}
+.small-labels{display:none}
+@media(max-width:820px){
+  .plate-labels{display:none}
+  .small-labels{display:grid;grid-template-columns:1fr 1.23fr 1fr;text-align:center;padding-bottom:12px;font:550 13px/1.3 var(--sans)}
+  .drawing svg{margin-bottom:-3%}
+}
+@media(max-width:375px){
+  .byline{letter-spacing:.04em}
+  .bar .brand{font-size:13px}
+}
+@media(max-width:768px){
+  .brand span{display:none}
+  .controls{padding:16px 18px}
+  .choices{flex:1 1 100%}
+  .choices button{flex:1 0 auto}
+  .stage{padding:16px}
+  .outcome{display:block;padding:16px 18px}
+  .outcome strong{display:block;margin-bottom:4px}
+  figcaption{padding:13px 18px}
+  .read{margin-top:36px}
+  section{margin-top:58px}
+}
+@media(max-width:610px){
+  body{font-size:18px}
+  .bar{height:55px;font-size:14px}
+  .brand{gap:6px}
+  .brand svg{width:25px}
+  .right{gap:16px}
+  .run svg,.desktop{display:none}
+  .jump nav{position:fixed;top:54px;right:3vw}
+  .small-labels{font-size:12px}
+  .byline{font-size:10.5px;gap:9px}
+  .byline:before{width:19px}
+  h1{font-size:clamp(37px,9.4vw,54px);line-height:1.07;text-wrap:balance}
+  .deck{font-size:19px;line-height:1.42}
+  .mast{padding-top:34px}
+  .cover{margin-top:26px}
+  .cover figcaption{display:block;font-size:14px;margin-top:11px}
+  .figure-no{margin-right:7px}
+  .experiment{width:100vw;max-width:none;margin-left:-5vw}
+  .choices button{font-size:13px;padding:9px 8px}
+  pre{font-size:12.5px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+  pre code{overflow-wrap:anywhere}
+  .values{font-size:13px}
+  .values>div{display:flex;flex-direction:column;justify-content:space-between;padding-inline:3px}
+  .plot text.label{font-size:17px}
+  #commits text,#tree text{font-size:20px}
+  #tree text.label{font-size:17px}
+  #fields text:not(.label){font-size:19px}
+  .values b{font-size:23px}
+  .check{font-size:14px}
+  .equation{font-size:1.15em}
+  .breakdown div{gap:10px;grid-template-columns:50px auto}
+  .breakdown b{font-size:30px}
+  footer{display:block}
+  footer a{display:inline-block;padding:16px 0}
+}
+@media(prefers-color-scheme:dark){
+  :root{--paper:#102425;--ink:#e9ede8;--muted:#b3c6bf;--line:#3b5551;--accent:#88dec0;--pale:#183f34;--warm:#ffb795;--peach:#4b2d21;--wash:#182f30;--code:#091c1d}
+}
+@media print{
+  :root{--paper:white;--ink:black;--accent:#005949;--muted:#314541;--line:#ccc;--pale:#edf7f0;--warm:#773312;--peach:#fff4e3;--wash:#f7f7f7}
+  body{font-size:12pt}
+  header{position:static}
+  .right,#progress,footer a{display:none}
+  pre,pre b,pre mark{color:black;background:white;white-space:pre-wrap}
+  .experiment,figure,pre{break-inside:avoid}
+  section{margin-top:34px}
+  h2,h3{break-after:avoid}
+}
+</style>
+</head>
+<body id="top">
+<header>
+  <div class="bar">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 32 30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M5 6h4l7 9h11M5 24h4l7-9"/>
+        <g fill="currentColor"><circle cx="5" cy="6" r="3"/><circle cx="5" cy="24" r="3"/><circle cx="26" cy="15" r="3"/></g>
+      </svg>
+      Attilio Castano <span>Research notes</span>
+    </a>
+    <div class="right">
+      <details class="jump">
+        <summary>Contents</summary>
+        <nav aria-label="Article contents">
+          <a href="#top">The research question</a>
+          <a href="#proof">01 &nbsp; A proof in Mojo</a>
+          <a href="#fusion">02 &nbsp; The compiler’s decision</a>
+          <a href="#reduction">03 &nbsp; A parallel reduction</a>
+          <a href="#handoff">04 &nbsp; The next batch</a>
+          <a href="#guard">05 &nbsp; What 150 edits taught us</a>
+          <a href="#lessons">06 &nbsp; Lessons and open questions</a>
+          <a href="#replay">Replay the evidence</a>
+        </nav>
+      </details>
+      <a class="run" href="#replay">Replay<span class="desktop">&nbsp;in Mojo</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 1v13m-6-6 6 6 6-6"/></svg></a>
+    </div>
+  </div>
+  <div id="progress" aria-hidden="true"></div>
+</header>
+<main>
+<article>
+<div class="mast">
+  <div class="byline">Interactive research article <time datetime="2026-12">Dec 2026</time></div>
+  <h1>Exploring native formal verification in <em>Mojo and MAX</em></h1>
+  <p class="deck">What must an inference engine preserve, and what can it change to run a model faster?</p>
+  <figure class="cover">
+    <div class="drawing">
+      <svg viewBox="0 0 1060 254" role="img" aria-label="The optimizer proposes a rewrite. The new graph and a proof go to a Mojo checker. The caller independently supplies the goal.">
+        <defs>
+          <pattern id="hatch" patternUnits="userSpaceOnUse" width="5" height="5">
+            <path d="M0 5 5 0" stroke="#255246" stroke-width=".8"/>
+          </pattern>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#183937"/></marker>
+          <g id="layer" stroke-linejoin="round">
+            <path d="M-98 0 0-49 98 0V9L0 58-98 9Z" fill="#92c6ae"/>
+            <path d="M-98 0 0 49V58L-98 9Z" fill="url(#hatch)"/>
+            <path d="M-98 0 0-49 98 0 0 49Z" fill="#fffef7"/>
+          </g>
+          <g id="leaf">
+            <path d="M0 0H91L112 21V119H0Z" stroke-linejoin="round"/>
+            <path d="M91 0V21H112" fill="none"/>
+          </g>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M19 21h10m-5-5v10M1041 21h-10m5-5v10M19 232h10m-5-5v10M1041 232h-10m5-5v10" opacity=".55" stroke-width="1"/>
+          <g transform="translate(167 84)">
+            <path d="M-99 70 0 20 99 70 0 120Z" fill="url(#hatch)" stroke="none"/>
+            <use href="#layer" y="51"/>
+            <use href="#layer" y="26"/>
+            <use href="#layer"/>
+            <g transform="matrix(1 .5 -1 .5 0 0)" stroke-width="2">
+              <path d="M-32-30H-9V-9H21V28H36M-32 19H-9V-9M21-9H35"/>
+              <g fill="#f5aa77"><circle cx="-32" cy="-30" r="7"/><circle cx="-32" cy="19" r="7"/></g>
+              <g fill="#48a78b"><circle cx="-9" cy="-9" r="8"/><circle cx="21" cy="-9" r="8"/><circle cx="36" cy="28" r="6"/><circle cx="35" cy="-9" r="6"/></g>
+            </g>
+          </g>
+          <path d="M286 111H375" marker-end="url(#arrow)"/>
+          <g transform="translate(405 56) skewY(-6)">
+            <use href="#leaf" x="-7" y="8" fill="url(#hatch)" stroke="none"/>
+            <use href="#leaf" fill="#afe2c7"/>
+            <path d="m31 20-9 8 9 8m18-16 9 8-9 8m-6-19-6 22" stroke-width="2.6"/>
+            <path d="M19 55h22m7 0h34M31 66h53M31 77h14m7 0h39M31 88h37M19 99h22" stroke-width="3.4"/>
+          </g>
+          <path d="M540 101v20m-10-10h20" stroke-width="2.4"/>
+          <g transform="translate(563 45) skewY(6)">
+            <use href="#leaf" x="7" y="8" fill="url(#hatch)" stroke="none"/>
+            <use href="#leaf" fill="#ffceb0"/>
+            <g font-family="Georgia,serif" font-style="italic" fill="currentColor" stroke="none" font-size="19">
+              <text x="18" y="32">∀ a, b</text>
+              <text x="56" y="62" text-anchor="middle">S(a) = S(b)</text>
+              <text x="56" y="99" text-anchor="middle">a = b</text>
+            </g>
+            <path d="M15 74h82" stroke-width="1.4"/>
+          </g>
+          <path d="M703 111H785" marker-end="url(#arrow)"/>
+          <g transform="translate(894 114)">
+            <path d="M-85 40 0-3 85 40 0 83Z" fill="url(#hatch)" stroke="none"/>
+            <use href="#layer" transform="translate(0 24) scale(.89)"/>
+            <path d="M-65-37 Q-71-48-57-55L0-82 64-49V2Q64 19 51 25L0 51-65 18Z" fill="#89c9ae"/>
+            <path d="M0 51V-17L64-49V2Q64 19 51 25Z" fill="url(#hatch)"/>
+            <path d="m-59-53 60-30 63 34-64 32Z" fill="#d3efdc"/>
+            <path d="m-40-49 33-16 34 17-34 17Z" fill="#183937"/>
+            <path d="m-21-49 11 5 17-12" stroke="#fffbec" stroke-width="4" stroke-linecap="round"/>
+            <path d="M-53-21-12 0V19L-53-2Z" fill="#fffef7"/>
+            <path d="M-48-11-21 3" stroke-width="3"/>
+            <circle cx="-45" cy="8" r="3.5" fill="#ffbe90"/>
+          </g>
+          <path d="M771 163H806L840 145" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+        </g>
+        <g class="plate-labels" fill="currentColor" font-family="Menlo,Consolas,monospace" text-anchor="middle" font-size="16">
+          <text x="167" y="229">Optimizer</text><text x="539" y="229">New program + proof</text>
+          <text x="894" y="229">Mojo checker</text><text x="735" y="168" font-size="15">Goal</text>
+        </g>
+      </svg>
+    <div class="small-labels" aria-hidden="true"><span>Optimizer</span><span>Program + proof</span><span>Checker</span></div>
+    </div>
+    <figcaption><span class="figure-no">Fig. 1</span><span>The optimizer proposes a rewrite. A separate checker asks whether the proof establishes what the caller requested.</span></figcaption>
+  </figure>
+</div>
+
+<div class="read">
+  <p>Imagine sending the same prompt to MAX twice. First your request runs alone. Then it shares a batch with thirty others. Should you get the same answer?</p>
+  <p>For greedy decoding, I’d like the same tokens in the same order. For sampling, I might care about the probability of each next token. If I’m chasing a bug, I might want to replay one run exactly.</p>
+  <p>Each promise gives the compiler and scheduler different freedoms. MAX might group operations differently, split work across more threads or move a request between batches. Which of those choices can change what I see?</p>
+  <p><strong>Could an inference compiler produce evidence that an optimization keeps a particular promise?</strong></p>
+  <p>I built a proof checker in Mojo, connected it to an experimental MAX compiler pass and followed a decoding decision across two batches.</p>
+  <p class="fine">The controls illustrate recorded outcomes. To check the proofs yourself, <a href="#replay">run the Mojo examples</a>.</p>
+</div>
+
+<section id="proof">
+  <div class="eyebrow">01 / The mathematics</div>
+  <h2>What does a proof look like in Mojo?</h2>
+  <p>We’ll need a little arithmetic to check where a request resumes. Advance two positions by one. If they finish together, did they start together?</p>
+  <div class="equation">∀ <i>a</i>, <i>b</i> ∈ ℕ, &nbsp; <i>a</i> + 1 = <i>b</i> + 1 &nbsp; ⇒ &nbsp; <i>a</i> = <i>b</i></div>
+  <p>Take one step back on both sides. How do we let one program propose that argument and another check it?</p>
+  <p>I represented propositions and proofs as values in Mojo. A <strong>reader</strong> states the goal independently of the program producing the proof. Here each <code>n()</code> introduces an arbitrary natural number. The last line binds those numbers and the equality we can assume.</p>
+  <pre><code><b>var</b> g = Terms()
+<b>var</b> a = g.n()
+<b>var</b> b = g.n()
+<b>var</b> same = g.eq(advance(g, a, g.one()), advance(g, b, g.one()))
+g.roots.append(g.pis([a, b, g.variable(same)], g.eq(a, b)))</code></pre>
+  <p>The <strong>producer</strong> calls that equality <code>h</code>. The rule <code>congruent</code> lets it apply the same function to both sides. Here that function is predecessor, <code>pred</code>. Applied to the successor of <i>x</i>, it reduces to <i>x</i>. The same happens on the other side, leaving exactly the equality we wanted.</p>
+  <p>Try changing the highlighted line. The checker compares the resulting proof <code>p</code> with the reader’s goal <code>g</code>. It checks each step against the rules of the logic. Because the variables stand for arbitrary natural numbers, a single proof covers every pair of starting positions.</p>
+  <figure class="experiment" aria-label="Choose a proof term">
+    <div class="controls">
+      <strong>What should the proof return?</strong>
+      <div class="choices" role="group" aria-label="Proof term">
+        <button data-group="term" value="back">Step back</button>
+        <button data-group="term" value="same">Repeat h</button>
+        <button data-group="term" value="free">Leave inputs free</button>
+      </div>
+    </div>
+    <pre><code id="proof-code"><b>var</b> p = Terms()
+<b>var</b> x = p.n()
+<b>var</b> y = p.n()
+<b>var</b> h = p.variable(p.eq(succ(p, x), succ(p, y)))
+<b>var</b> z = p.n()
+<b>var</b> back = congruent(p, z, pred(p, z), succ(p, x), h)
+<mark id="term-line">p.roots.append(p.lams([x, y, h], back))</mark>
+<output id="check-line">assert_equal(check(p, g), ACCEPTED)</output></code></pre>
+    <div class="outcome" id="term-out" aria-live="polite"><strong>Verified</strong><span>The predecessor of a successor reduces to the starting value. The proof concludes x = y, exactly what the reader asked for.</span></div>
+    <figcaption>Each choice shows the selected term on its own. See all three in <a href="first_proof.mojo">first_proof.mojo</a>. The goal stays fixed.</figcaption>
+  </figure>
+  <p><strong>Repeat h</strong> proves the premise again. <strong>Leave inputs free</strong> loses the assumptions. Neither failure tells us the theorem is false. A <strong>refutation</strong> needs its own proof.</p>
+  <p>Large proofs were expensive at <code>comptime</code>. I kept small checks there and moved substantial proof construction and checking to native Mojo on the host CPU. The checker runs before a candidate is accepted, outside the inference loop.</p>
+  <details class="note">
+    <summary>What does the checker itself know?</summary>
+    <p>The logical kernel checks closed terms, their types and equality by computation. Its rules cover dependent functions, natural numbers, equality, substitution, recursion and induction. It has no rules specific to MAX. The reader supplies the statements in order, independently of the producer.</p>
+    <p>To refute a statement P, the checker asks for a derivation of P → (∀ Q : Prop, Q). An unsupported program or an exhausted checking budget gives no such derivation. The implementation and the underlying calculus remain trusted.</p>
+  </details>
+</section>
+
+<section id="fusion">
+  <div class="eyebrow">02 / Inside the compiler</div>
+  <h2>Two programs agree. Are they right?</h2>
+  <p>The caller asks for the index of the highest score. In this row of sixteen integers, the maximum is <strong>10</strong> at column <strong>2</strong>, counting from zero. Both numbers are legal indices.</p>
+  <p>A MAX reduction can produce both the score and its index. A later operation widens the index from 32 to 64 bits. When the compiler fuses the operations, either field fits the type. How can we tell which one it used?</p>
+  <figure class="experiment" aria-label="Compare the caller request with original and fused graphs">
+    <div class="controls">
+      <strong>Which field reaches the output?</strong>
+      <div class="choices" role="group" aria-label="Output wiring">
+        <button data-group="field" value="index">Index in both</button>
+        <button data-group="field" value="fused">Score after fusion</button>
+        <button data-group="field" value="score">Score in both</button>
+      </div>
+    </div>
+    <div class="stage">
+      <svg class="plot" id="fields" viewBox="0 0 520 114" role="img" aria-label="Sixteen scores with 10 at column 2 and zero elsewhere."></svg>
+      <div class="values">
+        <div>Requested index<b>2</b></div><div>Original<b id="original">2</b></div><div>Fused<b id="candidate">2</b></div>
+      </div>
+    </div>
+    <div class="outcome" id="field-out" aria-live="polite"><strong>Verified</strong><span>Both graphs return the requested index.</span></div>
+    <figcaption>Deliberate wiring changes in the integer example. The numbers illustrate one row. The proofs concern the routing of fields for arbitrary row observations.</figcaption>
+  </figure>
+  <p>Select <strong>Score in both</strong>. Compare the graphs and you get 10&nbsp;=&nbsp;10. Check each against the caller’s request for column 2 and you get two refutations.</p>
+  <p>The crucial input was the caller’s request. If I’d let the original graph define success, the optimized graph would have passed by faithfully reproducing its mistake.</p>
+  <h3>When a proof changes what the compiler does</h3>
+  <p>My experimental pass in <code>mo-opt</code>, a MAX compiler tool, runs the existing fuser on a private copy. It reads both graphs, asks Mojo to construct and check the proofs, and checks that every required connection is covered.</p>
+  <p>In 50 local trials the pass kept <strong>24 candidates</strong> and rolled back <strong>26</strong>. A refusal alone doesn’t prove a wrong answer.</p>
+  <details class="note">
+    <summary>Exactly what does the fusion proof cover?</summary>
+    <p>The pass reads a typed projection of a narrow MAX graph representation called MAP. In the recorded example the request is for indices from A, B, A. For each output on each side, we quantify over rows and arbitrary interpretations of the row result. Returning the selected source and field must agree with reading the requested source’s index.</p>
+    <p>The reader also checks the loads, stores and coverage of the participating sites. The example has 29 judgments. It assumes the row operation and widening have the stated meanings. The proof leaves floating-point comparisons, ties and subsequent code generation outside its scope.</p>
+    <p>The standalone Mojo replay starts from that projection. Running the compiler pass requires the modified optimizer.</p>
+  </details>
+</section>
+
+<section id="reduction">
+  <div class="eyebrow">03 / A different algorithm</div>
+  <h2>Can a parallel reduction replace a search?</h2>
+  <p>We’ve checked where the index goes. How much freedom do we have in computing it?</p>
+  <p>In greedy speculative decoding, a draft model proposes several tokens. A target model checks them. We can accept every matching draft up to the first rejection.</p>
+  <p>We could scan from the left. MAX also has a parallel approach. Give earlier rejections larger weights, give matches zero, then find the index of the maximum with <code>ArgMax</code>. A final column scoring one wins if all drafts match.</p>
+  <p>Here the target rejects drafts 1 and 5. For seven drafts numbered from zero, a rejection at column <i>i</i> scores 8 − <i>i</i>. So the two rejections score 7 and 3. Follow the winner up the tree, then try omitting column 1.</p>
+  <figure class="experiment" aria-label="Compare complete and incomplete reduction trees">
+    <div class="controls">
+      <strong>Which inputs reach the tree?</strong>
+      <div class="choices" role="group" aria-label="Column coverage">
+        <button data-group="tree" value="all">All columns</button>
+        <button data-group="tree" value="skip">Skip column 1</button>
+      </div>
+    </div>
+    <div class="stage">
+      <svg class="plot" id="tree" viewBox="0 0 520 227" role="img" aria-label="A comparison tree over scores 0, 7, 0, 0, 0, 3, 0, 1."></svg>
+      <div class="values">
+        <div>Scan accepts<b>1</b></div><div>Winning score<b id="score">7</b></div><div>Tree accepts<b id="accepted">1</b></div>
+      </div>
+    </div>
+    <div class="outcome" id="tree-out" aria-live="polite"><strong>Verified</strong><span>The tree sees all columns. Its winning index is 1.</span></div>
+    <figcaption>Read from the bottom up. Each comparison keeps the larger score together with its original column. The last column is the fallback for a perfect match.</figcaption>
+  </figure>
+  <p>The proof goes by induction. Each leaf holds its own maximum. When two winners meet, the larger score dominates everything either side has seen. If the tree visits every column, its winner is a global maximum.</p>
+  <p>That still allows different indices in a tie. Here the weights make the winner unique. The first rejection beats every later column. If there’s no rejection, the final column wins outright, even on an empty row.</p>
+  <p>So <strong>every covering tree agrees with the scan</strong>. We can leave the comparison order open and promise a deterministic accepted count. We still need evidence that the implementation visits every column.</p>
+  <details class="note">
+    <summary>Does that prove a GPU kernel visits every column?</summary>
+    <p>No. Coverage is a premise of the theorem. The checker also verifies that covering trees exist and checks a refutation of the unrestricted claim. For that proof two scores suffice. Visit just the zero in [0, 1] and every local comparison is correct while the answer is wrong.</p>
+    <p>The score formula at a rejected column i is n + 1 − i for a width n. The driver proof relates this natural-number expression to the descending integer range in a recognized MAX program. The correspondence assumes the machine arithmetic fits.</p>
+  </details>
+</section>
+
+<section id="handoff">
+  <div class="eyebrow">04 / Across batches</div>
+  <h2>Same kernel, different cache position</h2>
+  <p>Return to the complete row. One draft survived and the target contributes one more token. Starting at 578, we commit two tokens and should resume at <strong>580</strong>.</p>
+  <p>To overlap work, the host has already reserved space for seven drafts and one guaranteed token. Its provisional cache length is <strong>586</strong>. The next batch adds the accepted count and subtracts a width.</p>
+  <p>The draft model generated eight proposals, the previous step verified seven and the current step uses four. Which width should we subtract?</p>
+  <figure class="experiment" aria-label="Choose a tensor to correct the reserved cache length">
+    <div class="controls">
+      <strong>Subtract the width of</strong>
+      <div class="choices" role="group" aria-label="Width source">
+        <button data-group="width" value="13">Verified · 7</button>
+        <button data-group="width" value="12">Generated · 8</button>
+        <button data-group="width" value="10">Current · 4</button>
+      </div>
+    </div>
+    <div class="stage">
+      <svg class="plot" id="timeline" viewBox="0 0 520 134" role="img" aria-label="Correcting the staged cache length of 586 to a desired position of 580."></svg>
+      <div class="values">
+        <div>Reserved to<b>586</b></div><div>Correction<b id="delta">1 − 7</b></div><div>Resumes at<b id="position">580</b></div>
+      </div>
+      <label class="check"><input type="checkbox" id="equal"> Set all three widths to seven</label>
+      <code id="call">@__primitive_15_async(%arg13, %25)</code>
+    </div>
+    <div class="outcome" id="width-out" aria-live="polite"><strong>Verified</strong><span>The previous verification width undoes the original reservation.</span></div>
+    <figcaption>The line above shows the actual shape read in each capture. The verdict concerns the rule across width changes. The timeline illustrates one request.</figcaption>
+  </figure>
+  <p>Choose <strong>Generated</strong>. We land at 579. Now set all three widths to seven. The error disappears.</p>
+  <p>MAX already uses the previous verification width. I deliberately changed one byte in the caller, <code>%arg13</code> to <code>%arg12</code>. The embedded Mojo stayed identical. Even the tokens committed so far were right. The mistake was waiting in the state the next batch would read.</p>
+  <h3>The first proof comes back</h3>
+  <p>Start at <i>p</i>, verify <i>n</i> drafts and accept <i>k</i>. The caller subtracts width <i>u</i> to get position <i>x</i>. We can express that update as an equality over natural numbers.</p>
+  <div class="equation"><i>x</i> + <i>u</i> = (<i>p</i> + 1 + <i>n</i>) + <i>k</i>
+    <small>We need <i>x</i> to equal <i>p</i> + 1 + <i>k</i>.</small>
+  </div>
+  <p>Substitute the desired position and rearrange. Both sides start with <i>p</i> + 1 + <i>k</i>. Our one-step cancellation proof extends by induction to any shared increment. Cancel it and we’re left with <strong><i>u</i> = <i>n</i></strong>. That’s exactly the fact we need from the caller.</p>
+  <details class="note">
+    <summary>What did we check against the actual programs?</summary>
+    <p>A separate Mojo reader inspects two complete pre-JIT driver modules and a module for the next batch. It follows selected operands through the program, checks the fixed portions against reviewed fingerprints and constructs 42 judgments for the full handoff. These include the count, greedy token prefix, stored position and carried row.</p>
+    <p>The reader runs alongside the compiler. It emits the checked scan bytes on approval. It cannot force a later caller to run those bytes or use the same next module. The proof assumes the stated host reservation, representable arithmetic and a unique source for the carried request.</p>
+    <p>The separately captured generated-width program also differs in three location references. Its loaded Mojo is identical. The formal width counterexamples start at zero with the same counts as this illustration. A separate MAX CPU experiment observed 580, 579 and 583 when supplied the corresponding widths.</p>
+  </details>
+</section>
+
+<section id="guard">
+  <div class="eyebrow">05 / A compiler decision</div>
+  <h2>What do we learn from a failed proof?</h2>
+  <p>I changed one operand at a time in four captured MAX programs. The old proof failed on <strong>all 150 edits</strong>. When I tried to prove the claims again, three different outcomes emerged.</p>
+  <div class="breakdown" aria-label="Three outcomes across 150 edits">
+    <div><b>12</b><span><strong>A fresh proof worked.</strong> The rewrite changed an intermediate result, yet all required observations still held.</span></div>
+    <div><b>12</b><span><strong>A precondition was missing.</strong> The unrestricted claim was false. We proved exactly when all five stored values agreed.</span></div>
+    <div><b>126</b><span><strong>The same precondition couldn’t rescue these edits.</strong> Each had a counterexample satisfying it.</span></div>
+  </div>
+  <h3>Why keep a check for missing drafts?</h3>
+  <p>Consider the middle group. A batch with speculative drafts can also contain a request still processing its prompt. That row has no drafts, so its accepted count is zero.</p>
+  <p>A shortcut commits the accepted count plus one for every row. MAX checks for missing drafts and commits the entire prompt chunk for that row. Start at five and try a three-token chunk.</p>
+  <figure class="experiment" aria-label="Compare the MAX commit rule with a shortcut">
+    <div class="controls">
+      <strong>Which row is this?</strong>
+      <div class="choices" role="group" aria-label="Row in batch">
+        <button data-group="row" value="mixed">No drafts in row</button>
+        <button data-group="row" value="live">Has drafts</button>
+        <button data-group="row" value="prefill">Prefill-only batch</button>
+      </div>
+    </div>
+    <div class="stage">
+      <svg class="plot" id="commits" viewBox="0 0 520 138" role="img" aria-label="Starting at position five, MAX advances to eight and the shortcut to six."></svg>
+      <div class="values">
+        <div>Starts at<b>5</b></div><div>MAX reaches<b id="reference">8</b></div><div>Shortcut reaches<b id="shortcut">6</b></div>
+      </div>
+      <label class="check" id="prompt-control"><input type="checkbox" id="unit"> Use a single prompt token</label>
+    </div>
+    <div class="outcome" id="row-out" aria-live="polite"><strong>Disagree</strong><span>The shortcut commits one token when the row needs three.</span></div>
+    <figcaption>Edit 12 in the replay bundle. The controls compare concrete rows. The conditional proof covers the three branches of the modeled decision.</figcaption>
+  </figure>
+  <p>For those twelve edits, Mojo checked an exact condition. <strong>In a batch with drafts, every row without proposals must have a prompt chunk of length one.</strong></p>
+  <p>That’s sufficient for all five stored values to agree. It’s necessary because even the commit lengths agree only when the prompt length equals 0 + 1.</p>
+  <p>The checker released no code for those edits. We’d proved what the scheduler would have to guarantee. A compiler could look for that guarantee where the batch is assembled. If it can’t establish the condition, it can keep the existing check. The prototype doesn’t establish that MAX supplies this guarantee.</p>
+  <details class="note">
+    <summary>How did we distinguish the three outcomes?</summary>
+    <p>One safe edit moves an increment before clamping. Later selections discard the extra work in exactly the cases where it would matter. A new proof justifies the result. Another edit advances the position by the prompt length. The count and tokens still check, while the position claim has a refutation.</p>
+    <p>For the guard, the five stores are prefill, accepted count, commit length, gather index and logical position. The checker verifies five equalities for each of three branches and one necessity judgment. Those 16 conclusions cannot substitute for the 42 required for a full handoff.</p>
+    <p>On CPU, dropping the inner check changed 12 of 20 synthetic mixed rows and none of 20 prefill-only rows. Those observations test the interpretation on actual MAX expressions. The mathematical argument covers arbitrary modeled rows.</p>
+  </details>
+</section>
+
+<section id="lessons">
+  <div class="eyebrow">06 / Looking back</div>
+  <h2>Should the two requests get the same answer?</h2>
+  <p>Back to the prompt that ran alone and then in a crowd. For greedy decoding, I’d like to let the scheduler change when tokens arrive and how many arrive together, while preserving the sequence. One CPU experiment shows why that distinction matters.</p>
+  <h3>Two correct prefixes, different progress</h3>
+  <p>Pick up our request at position 580. In a synthetic MAX test, the target’s next tokens were <code>[42, 88]</code>. The only visible draft was <code>[42]</code>, a genuine match. In this checkout, 42 also marked a missing draft.</p>
+  <p>Reading just the token IDs, the driver treated the draft as absent, committed <strong>[42]</strong> and reached <strong>581</strong>. Carrying one extra bit saying a real draft was present let it commit <strong>[42, 88]</strong> and reach <strong>582</strong>.</p>
+  <p>Both steps gave the user a correct prefix. Requiring equal progress per step would rule out one of them. Yet a decoder that emitted nothing forever would also satisfy a prefix requirement. We need to ask separately whether a request keeps advancing and what that progress costs.</p>
+  <h3>What we could prove</h3>
+  <p>In one experimental MAX pass, a checked proof helped decide which graph the compiler kept. For decoding, a separate Mojo reader checked claims about captured programs. The larger batching question remains open. One way to ask it precisely is to compare two runs after each has committed <i>k</i> tokens, even if one took more steps. For a fixed greedy target and stopping rule, do those prefixes always agree?</p>
+  <p>We still trust the mathematical rules, their Mojo implementation, the readers that turn programs into claims, and the toolchain. Backend correctness, GPU execution and physical cache safety remain open.</p>
+</section>
+
+<section id="replay">
+  <div class="eyebrow">Reproduction</div>
+  <h2>Check the evidence yourself</h2>
+  <p>From the unpacked <code>native-max/</code> folder, run the first proof and the full tour with Mojo installed.</p>
+  <pre><code>mojo run first_proof.mojo
+mojo run demo.mojo</code></pre>
+  <p>The first example checks a proof, a mismatch and an invalid term. The deliberate failures are part of the test.</p>
+  <div class="actions">
+    <a href="first_proof.mojo">Read the first proof</a>
+    <a href="APPENDIX.md">Mathematical appendix</a>
+    <a href="README.md">Replay guide</a>
+  </div>
+  <p class="fine">Tested on Apple Silicon with Mojo 1.0.0, 1.1.0 and 1.3.0.dev2026102605. The compiler experiment used 1.1.0. Linux replay remains untested. Replay needs no model, GPU, MAX build or external prover.</p>
+  <h3 id="questions">Where would you take this?</h3>
+  <ol>
+    <li><strong>Inference engineers</strong> · When a request changes batches, which guarantees matter to you? For sampling, would you want the same probabilities, exact replay with a seed, or both?</li>
+    <li><strong>Compiler and kernel engineers</strong> · What optimization would you try if you could prove one missing fact? Where in the stack could you check it?</li>
+    <li><strong>Mojo developers</strong> · What would make writing and checking a proof like this practical in your everyday code?</li>
+  </ol>
+  <p>I’d love to hear about a concrete case in MAX. A small example, a counterexample or a different way to state the guarantee could shape the next experiment.</p>
+</section>
+</article>
+</main>
+<footer><span>Attilio Castano · Independent research on Mojo and MAX</span><a href="#top">Back to the question ↑</a></footer>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const state = {term:"back",field:"index",tree:"all",width:"13",row:"mixed"};
+const widths = {"13":7,"12":8,"10":4};
+function outcome(id, fail, label, message) {
+  const line = el(id+"-out");
+  line.dataset.fail=String(fail);
+  line.querySelector("strong").textContent=label;
+  line.querySelector("span").textContent=message;
+}
+function result(id, value, expected) {
+  el(id).textContent=value;
+  el(id).classList.toggle("bad",value!==expected);
+}
+function proof() {
+  const terms={
+    back:["p.roots.append(p.lams([x, y, h], back))","ACCEPTED","Verified",
+      "Taking the predecessor on both sides gives x = y. The proof concludes exactly what the reader asked for."],
+    same:["p.roots.append(p.lams([x, y, h], h))","MISMATCH","Mismatch",
+      "Returning h proves x + 1 = y + 1 again. The required conclusion is x = y."],
+    free:["p.roots.append(back)","INVALID","Invalid",
+      "The proof uses x, y and h without binding them. The checker cannot accept a proof that still depends on free inputs."]
+  };
+  const [line,status,label,message]=terms[state.term];
+  el("term-line").textContent=line;
+  el("check-line").textContent="assert_equal(check(p, g), "+status+")";
+  outcome("term",state.term!=="back",label,message);
+}
+// SVG strings below contain only local numeric choices and fixed labels.
+function text(x,y,value,cls=""){
+  return '<text x="'+x+'" y="'+y+'" class="'+cls+'">'+value+'</text>';
+}
+function box(x,y,w,value,cls=""){
+  return '<rect x="'+(x-w/2)+'" y="'+(y-17)+'" rx="6" width="'+w+'" height="34" class="box '+cls+'"/>'+text(x,y+6,value);
+}
+function path(d,cls=""){
+  return '<path class="edge '+cls+'" d="'+d+'"/>';
+}
+function reduction(){
+  const omit = state.tree === "skip";
+  let nodes = [0,7,0,0,0,3,0,1].map((score,i)=>({
+    x:36+64*i, y:174, score:omit&&i===1 ? -1 : score, index:i, children:[]
+  }));
+  while(nodes.length>1){
+    const layer=[];
+    for(let i=0;i<nodes.length;i+=2){
+      const a=nodes[i], b=nodes[i+1], best=a.score>=b.score ? a:b;
+      layer.push({...best,x:(a.x+b.x)/2,y:a.y-50,children:[a,b]});
+    }
+    nodes=layer;
+  }
+  const winner=nodes[0];
+  function render(n){
+    const live = n.index===winner.index;
+    let parts="";
+    for(const child of n.children){
+      const cls=child.score<0 ? "gap" : live && child.index===n.index ? "active":"";
+      parts+=path("M"+child.x+" "+(child.y-17)+" L"+n.x+" "+(n.y+17),cls)+render(child);
+    }
+    if(!n.children.length) parts+=text(n.x,213,n.index===7?"end":"i="+n.index,"label");
+    return parts+box(n.x,n.y,46,n.score<0?"×":n.score,n.score<0?"absent":live?"selected":"");
+  }
+  el("tree").innerHTML=render(winner);
+  el("tree").setAttribute("aria-label",omit ? "Column 1 is missing. Column 5 wins with score 3." : "Column 1 wins with score 7 across all eight columns.");
+  result("score",winner.score,7);
+  result("accepted",winner.index,1);
+  outcome("tree",omit,omit?"Coverage lost":"Verified",omit?
+    "Score 7 never enters the tree. The comparisons are locally correct, yet the tree would accept five drafts. Removing coverage makes the general claim false.":
+    "Score 7 at column 1 wins. The proof establishes that every covering comparison tree returns a maximum.");
+}
+function fusion(){
+  const both=state.field==="score", wrong=state.field!=="index";
+  let svg=text(84,18,"Column 2","label")+path("M84 24v12","active");
+  for(let i=0;i<16;i++) svg+=box(20+i*32,53,29,i===2?10:0,i===2?"selected":"");
+  svg+=path("M84 70v12")+text(84,103,"Score 10","label");
+  el("fields").innerHTML=svg;
+  result("original",both?10:2,2);
+  result("candidate",wrong?10:2,2);
+  outcome("field",wrong,wrong?"Refuted":"Verified",
+    both?"Both return 10. Both violate the request for column 2. The proof checker refutes each route separately.":
+    wrong?"The fused graph returns the score. The caller asked for the index. The compiler discards the candidate.":
+    "Both graphs return the requested index. The pass accepts the rewrite after checking all 29 judgments and the route coverage.");
+}
+function handoff(){
+  const slot=state.width, wrong=slot!=="13", equal=el("equal").checked;
+  const used=equal ? 7 : widths[slot], resumed=586+1-used;
+  const matches=resumed===580, color=matches?"var(--accent)":"var(--warm)";
+  const x=n=>36+56*(n-578);
+  const pos=x(resumed), target=x(580);
+  let svg=path("M36 59 H484");
+  for(let i=578;i<=586;i++){
+    svg+=path("M"+x(i)+" 54 v10");
+    svg+=text(x(i),85,i,"label");
+  }
+  svg+='<path d="M484 59 V34 H'+pos+' V53" stroke="'+color+'" stroke-width="3" fill="none"/>';
+  svg+='<path d="M'+((484+pos)/2)+' 34 l12 -7 v14 Z" fill="'+color+'"/>';
+  svg+='<circle cx="484" cy="59" r="6" fill="var(--ink)"/>';
+  svg+='<circle cx="'+pos+'" cy="59" r="7" fill="'+color+'"/>';
+  svg+='<path d="M'+target+' 92v12" stroke="var(--accent)" stroke-width="3"/>';
+  svg+=text(pos,20,"Resume","label")+text(484,20,"Staged","label");
+  svg+=text(target,125,"Target 580","label");
+  el("timeline").innerHTML=svg;
+  el("timeline").setAttribute("aria-label","Staged at 586. Resume at "+resumed+". Target 580.");
+  el("call").innerHTML="@__primitive_15_async(<b>%arg"+slot+"</b>, "+(slot==="10"?"%19":"%25")+")";
+  el("delta").textContent="1 − "+used;
+  result("position",resumed,580);
+  const example="586 + 1 − "+used+" = "+resumed+". ";
+  outcome("width",wrong,wrong?"Rule refuted":"Verified",example+(
+    !wrong?"The width of the previous verification undoes exactly the reservation the host made.":
+    equal?"The numbers agree in this example. The proof still refutes the rule for arbitrary changes of width.":
+    slot==="12"?"One position too early. The model generated eight drafts, but the host reserved space for seven of them.":
+    "Three positions too late. Four is the width of the next batch. Seven drafts were reserved in the previous one."));
+}
+function mixed(){
+  const live=state.row==="live", prefill=state.row==="prefill";
+  el("prompt-control").hidden=live;
+  const prompt=live||el("unit").checked ? 1 : 3;
+  const reference=5+(live ? 2 : prompt);
+  const edited=5+(prefill ? prompt : live ? 2 : 1);
+  result("reference",reference,reference);
+  result("shortcut",edited,reference);
+  let svg="";
+  for(const [y,name,end] of [[42,"MAX",reference],[104,"Shortcut",edited]]){
+    svg+=text(56,y+5,name)+path("M160 "+y+"H472");
+    for(let j=5;j<=8;j++){
+      const cls=j===5||j>end?"":(end===reference?"selected":"absent");
+      svg+=box(160+(j-5)*104,y,68,j,cls);
+    }
+  }
+  el("commits").innerHTML=svg;
+  el("commits").setAttribute("aria-label","From 5, MAX reaches "+reference+" and the shortcut reaches "+edited+".");
+  outcome("row",reference!==edited,reference!==edited?"Disagree":"Agree here",
+    live?"This row accepted one draft. Both rules commit two tokens.":
+    prefill?"No request in this batch has drafts. Both rules use the length of the prompt chunk.":
+    prompt===1?"Zero accepted plus one happens to cover this whole prompt chunk. That is exactly the extra condition the proof needs.":
+    "Other rows have drafts. This one needs three prompt tokens. The shortcut commits just one and stops two positions early.");
+}
+const controls=[...document.querySelectorAll("button[data-group]")];
+const render={term:proof,field:fusion,tree:reduction,width:handoff,row:mixed};
+function update(group) {
+  for(const button of controls) {
+    if(button.dataset.group!==group) continue;
+    button.setAttribute("aria-pressed",String(state[group]===button.value));
+    if(group==="width"){
+      const w=el("equal").checked?7:widths[button.value];
+      button.textContent=button.textContent.split(" · ")[0]+" · "+w;
+    }
+  }
+  render[group]();
+}
+for(const button of controls) button.onclick=()=>{
+  const group=button.dataset.group;
+  state[group]=button.value;
+  update(group);
+};
+el("equal").onchange=()=>update("width");
+el("unit").onchange=()=>update("row");
+for(const group of Object.keys(render)) update(group);
+
+const menu=document.querySelector(".jump");
+const links=[...menu.querySelectorAll("nav a")];
+document.addEventListener("click",event=>{
+  if(!menu.contains(event.target)||event.target.closest("a")) menu.open=false;
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && menu.open) {
+    menu.open=false;
+    menu.querySelector("summary").focus();
+  }
+});
+menu.addEventListener("focusout",event=>{
+  if(event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open=false;
+});
+function progress(){
+  const total=document.documentElement.scrollHeight-innerHeight;
+  const ratio=Math.min(1,Math.max(0,scrollY/Math.max(1,total)));
+  el("progress").style.transform="scaleX("+ratio+")";
+  const active=ratio>=.999 ? links.at(-1) : links.filter(a=>el(a.hash.slice(1)).getBoundingClientRect().top<=100).at(-1);
+  for(const link of links){
+    if(link===active) link.setAttribute("aria-current","location");
+    else link.removeAttribute("aria-current");
+  }
+}
+new ResizeObserver(progress).observe(document.body);
+window.addEventListener("scroll",progress,{passive:true});
+window.addEventListener("pageshow",()=>{ update("row"); update("width"); });
+</script>
+</body>
+</html>
