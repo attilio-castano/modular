@@ -21,7 +21,18 @@ def MOToMAP : Pass<"mo-to-map", "mlir::ModuleOp"> {
   let description = [{
     This pass lowers known `mo` dialect ops into one `map` kernel each,
     as the entry point of the advanced fusion pipeline.
+
+    With emit-fold-evidence, each newly lowered reduction carries a discardable
+    map.fold_owners array on its rowwise op. Entry i is zero for an internal
+    fold field or one plus the output slot receiving field i. This describes
+    the stores at pass exit only. Consumers must check it against the IR and
+    the reduction contract before any fusion or rewriting.
   }];
+
+  let options = [
+    Option<"emitFoldEvidence", "emit-fold-evidence", "bool", "false",
+           "Record reduction field publication on newly lowered rowwise ops">
+  ];
 
   let dependentDialects = [
     "M::MO::MODialect",

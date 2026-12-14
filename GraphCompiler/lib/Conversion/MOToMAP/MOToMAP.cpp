@@ -772,6 +772,21 @@ LogicalResult lowerTransposeToForeach(MO::TransposeOp op) {
   return success();
 }
 
+// Record the actual store operands, independently of the policy selecting
+// fields. This newly built body has one fold and only direct output stores.
+static void recordFoldOwners(MAP::IterRowwiseOp rowwise, MAP::IterReduceOp fold,
+                             OpBuilder &builder) {
+  SmallVector<int32_t> owners(fold.getNumResults(), 0);
+  for (auto store : rowwise.getBody().front().getOps<MAP::StoreOp>()) {
+    auto field = cast<OpResult>(store.getValue());
+    auto output = cast<BlockArgument>(store.getTensor());
+    unsigned slot = output.getArgNumber() - rowwise.getInputs().size();
+    owners[field.getResultNumber()] = slot + 1;
+  }
+  rowwise->setDiscardableAttr("map.fold_owners",
+                              builder.getDenseI32ArrayAttr(owners));
+}
+
 // The element types of the monoid fields `op` folds into; its results are the
 // last ones.
 SmallVector<Type> getFoldTypes(Operation *op) {
@@ -785,7 +800,8 @@ SmallVector<Type> getFoldTypes(Operation *op) {
 // Lowers a reduction monoid to a `map.iter.rowwise`: one fold over the input,
 // then a per-row store of each result field. Expects a verified reduction.
 LogicalResult lowerReductionToRowwise(Operation *op,
-                                      const MOGG::KernelDeclAdaptor &adaptor) {
+                                      const MOGG::KernelDeclAdaptor &adaptor,
+                                      bool emitFoldEvidence) {
   ErrorOr<int64_t> axis =
       MO::getReductionAxis(op->getOperand(0), op->getResultTypes());
   if (axis.isError())
@@ -832,6 +848,9 @@ LogicalResult lowerReductionToRowwise(Operation *op,
   for (auto [outputArg, field] : llvm::zip_equal(
            outputArgs, reduceOp.getResults().take_back(outputArgs.size())))
     MAP::StoreOp::create(bodyBuilder, loc, outputArg, rowArg, field);
+
+  if (emitFoldEvidence)
+    recordFoldOwners(rowwiseOp, reduceOp, builder);
 
   op->replaceAllUsesWith(rowwiseOp.getResults());
   op->erase();
@@ -886,19 +905,22 @@ FailureOr<Operation *> lowerMutableStore(MO::MutableStoreOp op,
 // `map.iter.rowwise`, an elementwise kernel to a `map.iter.elementwise`, and
 // anything else to a `map.iter.opaque`.
 FailureOr<Operation *> lowerThroughKernel(Operation *op,
-                                          MOGG::MojoRegistry &registry) {
+                                          MOGG::MojoRegistry &registry,
+                                          bool emitFoldEvidence) {
   FailureOr<MOGG::KernelDeclAdaptor> adaptor = getKernelAdaptor(op, registry);
   if (failed(adaptor))
     return failure();
   if (adaptor->isReduction())
-    return toLowerResult(lowerReductionToRowwise(op, *adaptor));
+    return toLowerResult(
+        lowerReductionToRowwise(op, *adaptor, emitFoldEvidence));
   if (adaptor->isElementwise())
     return toLowerResult(lowerElementwiseToForeach(op, *adaptor));
   return lowerToOpaque(op, *adaptor);
 }
 
 // See `lowerMOOpToMAP`.
-FailureOr<Operation *> lowerOp(Operation *op, MOGG::MojoRegistry &registry) {
+FailureOr<Operation *> lowerOp(Operation *op, MOGG::MojoRegistry &registry,
+                               bool emitFoldEvidence) {
   return TypeSwitch<Operation *, FailureOr<Operation *>>(op)
       .Case([&](MO::SliceOp view) {
         return lowerView(view, registry, lowerSliceToForeach);
@@ -918,7 +940,9 @@ FailureOr<Operation *> lowerOp(Operation *op, MOGG::MojoRegistry &registry) {
       .Case([&](MO::MutableStoreOp store) {
         return lowerMutableStore(store, registry);
       })
-      .Default([&](Operation *) { return lowerThroughKernel(op, registry); });
+      .Default([&](Operation *) {
+        return lowerThroughKernel(op, registry, emitFoldEvidence);
+      });
 }
 
 struct MOToMAPPass : public M::MO::impl::MOToMAPBase<MOToMAPPass> {
@@ -945,7 +969,7 @@ struct MOToMAPPass : public M::MO::impl::MOToMAPBase<MOToMAPPass> {
       return signalPassFailure();
 
     for (Operation *op : worklist)
-      if (failed(lowerOp(op, registry)))
+      if (failed(lowerOp(op, registry, emitFoldEvidence)))
         return signalPassFailure();
   }
 };
@@ -954,7 +978,7 @@ struct MOToMAPPass : public M::MO::impl::MOToMAPBase<MOToMAPPass> {
 
 FailureOr<Operation *> lowerMOOpToMAP(Operation *op,
                                       MOGG::MojoRegistry &registry) {
-  return lowerOp(op, registry);
+  return lowerOp(op, registry, /*emitFoldEvidence=*/false);
 }
 
 } // namespace M::MO

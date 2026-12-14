@@ -1,4 +1,15 @@
-// RUN: mo-opt %s --mogg-import-packages="mojo-pkg-paths=%kernel_api_test_lib" --mo-to-map | FileCheck %s
+// RUN: mo-opt %s --mogg-import-packages="mojo-pkg-paths=%kernel_api_test_lib" --mo-to-map | FileCheck %s --implicit-check-not=map.fold_owners
+// RUN: mo-opt %s --mogg-import-packages="mojo-pkg-paths=%kernel_api_test_lib" --mo-to-map=emit-fold-evidence | FileCheck %s --check-prefix=EVIDENCE
+
+// Entries are indexed by fold field. Zero stays internal, j+1 reaches output j.
+// EVIDENCE-LABEL: mo.graph @sumInnerAxis
+// EVIDENCE: map.fold_owners = array<i32: 1>
+// EVIDENCE-LABEL: mo.graph @argMax
+// EVIDENCE: map.fold_owners = array<i32: 0, 1>
+// EVIDENCE-LABEL: mo.graph @argMinSi32
+// EVIDENCE: map.fold_owners = array<i32: 0, 1>
+// EVIDENCE-LABEL: mo.graph @meanVar
+// EVIDENCE: map.fold_owners = array<i32: 1, 2, 3>
 
 // A reduction with a registered monoid lowers to a `map.iter.rowwise`: one
 // fold over the input, then a per-row store of each output field. The axis is
