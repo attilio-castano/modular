@@ -14,7 +14,7 @@ package(default_visibility = [
 
 modular_cc_binary(
     name = "mo-opt",
-    srcs = glob(["*.cpp"]),
+    srcs = glob(["*.cpp", "*.h"]),
     data = [
         "//max:builtin_kernels",
     ] + INTERNAL_KERNEL_MOJOPKGS,
@@ -35,8 +35,13 @@ modular_cc_binary(
     ] + INTERNAL_KERNEL_MOJOPKGS,
     deps = [
         "//GraphCompiler",
+        "//GraphCompiler:MAPDialect",
+        "//GraphCompiler:MAPTransforms",
+        "//GraphCompiler:MODialect",
+        "//GraphCompiler:MOGGDialect",
         "//Init",
         "//Mojo:CompilerRT.static",
+        "//Mojo:KGENDialect",
         "//Support:Context",
         "//Support:Globals.static",
         "@llvm-project//mlir:MlirOptLib",

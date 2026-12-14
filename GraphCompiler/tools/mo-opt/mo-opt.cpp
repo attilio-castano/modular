@@ -11,6 +11,7 @@
 // limitations under the License.
 //===----------------------------------------------------------------------===//
 
+#include "CheckedReductionFusion.h"
 #include "AsyncRT/CompilerSupport/Context.h"
 #include "GraphCompiler/GraphCompiler.h"
 #include "Init/Init.h"
@@ -36,6 +37,7 @@ int main(int argc, char **argv) {
   registry.insert<mlir::func::FuncDialect, MLRT::MEF::MEFDialect>();
 
   MO::registerPasses();
+  registerCheckedReductionFusion();
   mlir::registerDefaultTimingManagerCLOptions();
 
   ErrorOr<ContextRef> ctxOr = Init::createContext(
