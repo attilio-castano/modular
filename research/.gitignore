@@ -1,0 +1,3 @@
+# Retain local results in checkouts that previously ran the separate demos.
+/verified_decoding/out/
+/verified_fusion/out/
