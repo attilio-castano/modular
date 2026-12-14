@@ -134,6 +134,10 @@ figcaption{padding:14px 24px}
 .breakdown{max-width:var(--measure);margin:26px auto;border-top:1px solid var(--line);font:17px/1.5 var(--sans)}
 .breakdown div{display:grid;grid-template-columns:64px auto;align-items:baseline;gap:16px;border-bottom:1px solid var(--line);padding:13px 0}
 .breakdown b{font:400 36px var(--serif);color:var(--accent);font-variant-numeric:lining-nums tabular-nums}
+.guarantee{max-width:var(--measure);margin:32px auto;padding:clamp(17px,4vw,30px);border-left:3px solid var(--accent);background:var(--pale)}
+.guarantee h3{font:400 clamp(26px,3vw,33px)/1.15 var(--serif);letter-spacing:-.03em;text-wrap:balance}
+.guarantee dl{font:17px/1.5 var(--sans)}
+.guarantee dt{color:var(--accent);margin:18px 0 4px}
 dl,dd{margin:0}
 dt{margin:28px 0 7px}
 section>ol{margin-block:20px;padding-left:25px}
@@ -506,7 +510,7 @@ g.roots.append(g.pis([a, b, g.variable(same)], g.eq(a, b)))</code></pre>
   </div>
   <h3>Why keep a check for missing drafts?</h3>
   <p>Consider the middle group. A batch with speculative drafts can also contain a request still processing its prompt. That row has no drafts, so its accepted count is zero.</p>
-  <p>A shortcut commits the accepted count plus one for every row. MAX checks for missing drafts and commits the entire prompt chunk for that row. Start at five and try a three-token chunk.</p>
+  <p>In a batch with drafts, a shortcut commits the accepted count plus one for every row. MAX checks for missing drafts and commits the entire prompt chunk for that row. Start at five and try a three-token chunk.</p>
   <figure class="experiment" aria-label="Compare the MAX commit rule with a shortcut">
     <div class="controls">
       <strong>Which row is this?</strong>
@@ -526,9 +530,19 @@ g.roots.append(g.pis([a, b, g.variable(same)], g.eq(a, b)))</code></pre>
     <div class="outcome" id="row-out" aria-live="polite"><strong>Disagree</strong><span>The shortcut commits one token when the row needs three.</span></div>
     <figcaption>Edit 12 in the replay bundle. The controls compare concrete rows. The conditional proof covers the three branches of the modeled decision.</figcaption>
   </figure>
-  <p>For those twelve edits, Mojo checked an exact condition. <strong>In a batch with drafts, every row without proposals must have a prompt chunk of length one.</strong></p>
-  <p>That’s sufficient for all five stored values to agree. It’s necessary because even the commit lengths agree only when the prompt length equals 0 + 1.</p>
-  <p>The checker released no code for those edits. We’d proved what the scheduler would have to guarantee. A compiler could look for that guarantee where the batch is assembled. If it can’t establish the condition, it can keep the existing check. The prototype doesn’t establish that MAX supplies this guarantee.</p>
+  <aside class="guarantee" aria-labelledby="guarantee-title">
+    <h3 id="guarantee-title">An optimization looking for a guarantee</h3>
+    <dl>
+      <dt>Can we drop the check for missing drafts?</dt>
+      <dd>In general, no. Consider a request with no drafts and three prompt tokens in a mixed batch. The shortcut commits just one token.</dd>
+      <dt>When does the shortcut work?</dt>
+      <dd>In a batch containing drafts, every row without drafts must have exactly one prompt token to process. For all twelve edits, Mojo checked that this condition is necessary and sufficient for the five modeled values to agree.</dd>
+      <dt>Who could guarantee that?</dt>
+      <dd>The scheduler could check the condition as it assembles a batch. Without that guarantee, the compiler could keep the original check.</dd>
+      <dt>Does MAX guarantee it today?</dt>
+      <dd>That remains open. The prototype released no code for these edits.</dd>
+    </dl>
+  </aside>
   <details class="note">
     <summary>How did we distinguish the three outcomes?</summary>
     <p>One safe edit moves an increment before clamping. Later selections discard the extra work in exactly the cases where it would matter. A new proof justifies the result. Another edit advances the position by the prompt length. The count and tokens still check, while the position claim has a refutation.</p>
@@ -545,8 +559,11 @@ g.roots.append(g.pis([a, b, g.variable(same)], g.eq(a, b)))</code></pre>
   <p>Pick up our request at position 580. In a synthetic MAX test, the target’s next tokens were <code>[42, 88]</code>. The only visible draft was <code>[42]</code>, a genuine match. In this checkout, 42 also marked a missing draft.</p>
   <p>Reading just the token IDs, the driver treated the draft as absent, committed <strong>[42]</strong> and reached <strong>581</strong>. Carrying one extra bit saying a real draft was present let it commit <strong>[42, 88]</strong> and reach <strong>582</strong>.</p>
   <p>Both steps gave the user a correct prefix. Requiring equal progress per step would rule out one of them. Yet a decoder that emitted nothing forever would also satisfy a prefix requirement. We need to ask separately whether a request keeps advancing and what that progress costs.</p>
-  <h3>What we could prove</h3>
-  <p>In one experimental MAX pass, a checked proof helped decide which graph the compiler kept. For decoding, a separate Mojo reader checked claims about captured programs. The larger batching question remains open. One way to ask it precisely is to compare two runs after each has committed <i>k</i> tokens, even if one took more steps. For a fixed greedy target and stopping rule, do those prefixes always agree?</p>
+  <h3>How much freedom does an inference engine have?</h3>
+  <p>I started by asking what we could prove about an optimization. I came away asking <strong>which decisions we could safely leave open.</strong> The reduction can compare columns in any order because the winner is unique, provided every column participates. The cache reservation can vary from step to step, provided the correction uses the width that determined that reservation.</p>
+  <p>Could we give the scheduler the same freedom? Imagine pausing two runs when each has committed <i>k</i> tokens. One took more steps and changed batches along the way. For a fixed greedy target and stopping rule, do those prefixes always agree? For sampling, could different schedules preserve the same next-token probabilities? Both questions remain open.</p>
+  <h3>What the evidence covers</h3>
+  <p>In one experimental MAX pass, a checked proof helped decide which graph the compiler kept. For decoding, a separate Mojo reader checked claims about captured programs.</p>
   <p>We still trust the mathematical rules, their Mojo implementation, the readers that turn programs into claims, and the toolchain. Backend correctness, GPU execution and physical cache safety remain open.</p>
 </section>
 
