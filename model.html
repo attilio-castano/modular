@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>model.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">model.mojo</h1><p class="fine">verification/max/fusion/</p><pre class="listing"><code>&quot;&quot;&quot;Public data of the checked MAP fragment. The request travels separately.&quot;&quot;&quot;
+
+from std.collections import Span
+from std.pathlib import Path
+from evidence import parse
+from intent import MAX_COUNT
+
+# V3 results. Only APPROVED may authorize publication.
+comptime APPROVED = 1
+comptime UNSUPPORTED = 2
+comptime REFUSED = 3
+comptime INCONCLUSIVE = 4
+comptime BUDGET = 5
+
+
+@fieldwise_init
+struct Site(ImplicitlyCopyable):
+    &quot;&quot;&quot;Three records packed together by ordinal, without assuming identity.&quot;&quot;&quot;
+
+    var original: Int
+    var loaded: Int
+    var stored_field: Int
+    var score_owner: Int
+    var index_owner: Int
+    var producer: Int
+    var cast_load: Int
+    var fused: Int
+    var fused_load: Int
+    var field: Int
+    var forwarded: Int
+    var direct_slot: Int
+    var call_slot: Int
+
+
+@fieldwise_init
+struct Pair(Copyable, Movable):
+    &quot;&quot;&quot;Inputs, score tag, site records and ordered SSA output references.&quot;&quot;&quot;
+
+    var inputs: Int
+    var score: Int
+    var sites: List[Site]
+    var before: List[Int]
+    var after: List[Int]
+
+    def domain(self, request: List[Int]) -&gt; Int:
+        &quot;&quot;&quot;Validate signed ranges before indexing or quoting a numeral.&quot;&quot;&quot;
+        var k = len(self.sites)
+        var n = len(self.before)
+        if (
+            self.inputs &lt; 1
+            or k &lt; 1
+            or n &lt; k
+            or len(self.after) != n
+            or len(request) != n
+            or (self.score != 0 and self.score != 1)
+        ):
+            return UNSUPPORTED
+        if self.inputs &gt; MAX_COUNT or n &gt; MAX_COUNT:
+            return BUDGET
+        for j in range(n):
+            if not (0 &lt;= request[j] and request[j] &lt; self.inputs):
+                return REFUSED
+            if not (
+                0 &lt;= self.before[j]
+                and self.before[j] &lt; k
+                and 0 &lt;= self.after[j]
+                and self.after[j] &lt; k
+            ):
+                return REFUSED
+        for s in self.sites:
+            for v in [s.original, s.loaded, s.fused, s.fused_load]:
+                if v &lt; 0 or v &gt;= self.inputs:
+                    return REFUSED
+            for v in [s.producer, s.cast_load]:
+                if v &lt; 0 or v &gt;= k:
+                    return REFUSED
+            for v in [
+                s.stored_field,
+                s.score_owner,
+                s.index_owner,
+                s.field,
+                s.forwarded,
+                s.direct_slot,
+                s.call_slot,
+            ]:
+                if v != 0 and v != 1:
+                    return REFUSED
+        return APPROVED
+
+
+def decode[o: ImmOrigin](words: Span[Int32, o]) -&gt; Optional[Pair]:
+    &quot;&quot;&quot;Decode the signed v3 projection. No request or proof comes from it.&quot;&quot;&quot;
+    if len(words) &lt; 4:
+        return None
+    var k = Int(words[1])
+    var n = Int(words[2])
+    if k &lt; 1 or n &lt; k or n &gt; MAX_COUNT or len(words) != 4 + 13 * k + 2 * n:
+        return None
+    var sites = List[Site]()
+    for i in range(k):
+        var t = 4 + 13 * i
+        sites.append(
+            Site(
+                Int(words[t]),
+                Int(words[t + 1]),
+                Int(words[t + 2]),
+                Int(words[t + 3]),
+                Int(words[t + 4]),
+                Int(words[t + 5]),
+                Int(words[t + 6]),
+                Int(words[t + 7]),
+                Int(words[t + 8]),
+                Int(words[t + 9]),
+                Int(words[t + 10]),
+                Int(words[t + 11]),
+                Int(words[t + 12]),
+            )
+        )
+    var b = List[Int]()
+    var a = List[Int]()
+    var start = 4 + 13 * k
+    for j in range(n):
+        b.append(Int(words[start + j]))
+        a.append(Int(words[start + n + j]))
+    return Pair(Int(words[0]), Int(words[3]), sites^, b^, a^)
+
+
+def graph(path: String) raises -&gt; Pair:
+    &quot;&quot;&quot;Read a typed projection supplied independently of any evidence.&quot;&quot;&quot;
+    var w = parse(Path(path).read_text(), 4 + 15 * MAX_COUNT)
+    var pair = decode(Span(w))
+    if not pair:
+        raise Error(&quot;unsupported projected graph&quot;)
+    return pair.take()
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

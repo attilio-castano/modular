@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>review_block.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">review_block.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Admit a complete symbolic handoff. No command releases a weaker claim.&quot;&quot;&quot;
+
+from std.pathlib import Path
+from std.sys import argv, stderr
+from intent import goal
+from syntax import Terms
+import admission
+from native_block import project, rollback_source
+import handoff
+from projection import decode, Project
+import contracts
+
+
+def request_from(path: String) raises -&gt; List[Int]:
+    try:
+        return goal(path)
+    except error:
+        print(admission.UNSUPPORTED, file=stderr)
+        raise error
+
+
+def width_from(path: String) raises -&gt; Int:
+    var raw = Path(path).read_text()
+    try:
+        return rollback_source(raw)
+    except error:
+        print(admission.UNSUPPORTED, file=stderr)
+        raise error
+
+
+def programs(before: String, after: String) raises -&gt; List[Int32]:
+    try:
+        return project(before, after)
+    except error:
+        print(admission.UNSUPPORTED, file=stderr)
+        raise error
+
+
+def observed(words: List[Int32], request: List[Int]) raises -&gt; Project:
+    try:
+        return decode(words, request)
+    except error:
+        print(admission.UNSUPPORTED, file=stderr)
+        raise error
+
+
+def _verify(
+    name: String, proof: String, required: Terms, candidate: String = &quot;&quot;
+) raises:
+    var result = admission.replay(Path(proof).read_text(), required)
+    if not result.allows():
+        print(result.kind, file=stderr)
+        raise Error(&quot;proof did not establish the requested claim&quot;)
+    if candidate:
+        print(candidate, end=&quot;&quot;)
+    else:
+        print(&quot;VERIFIED&quot;, name, len(required.roots), result.nodes)
+
+
+def _claim(release: Bool) raises:
+    var args = argv()
+    if not release and len(args) == 4 and args[2] == &quot;marker&quot;:
+        _verify(&quot;marker&quot;, args[3], contracts.marker_claim())
+        return
+    # The caller selects the scope. The only releasing scope is fixed here.
+    var at = 2 if release else 3
+    var name = String(&quot;handoff&quot;) if release else String(args[2])
+    if name not in [&quot;count&quot;, &quot;tokens&quot;, &quot;driver&quot;, &quot;handoff&quot;] or (
+        len(args) != at + 4 + Int(name == &quot;handoff&quot;)
+    ):
+        print(admission.UNSUPPORTED, file=stderr)
+        raise Error(
+            &quot;expected --check marker PROOF | --check count|tokens|driver&quot;
+            &quot; CHAIN SCAN REQUEST PROOF | --check handoff/--release&quot;
+            &quot; CHAIN SCAN NEXT REQUEST PROOF&quot;
+        )
+    var before = Path(args[at]).read_text()
+    var after = Path(args[at + 1]).read_text()
+    var width = -1
+    if name == &quot;handoff&quot;:
+        width = width_from(args[at + 2])
+        at += 1
+    var request = request_from(args[at + 2])
+    var g = observed(programs(before, after), request)
+    var required = contracts.requested(g, request, name, width)
+    _verify(name, args[at + 3], required, after if release else &quot;&quot;)
+
+
+def main() raises:
+    var args = argv()
+    if len(args) &gt;= 2 and args[1] in [&quot;--check&quot;, &quot;--release&quot;]:
+        if len(args) &lt; 3:
+            print(admission.UNSUPPORTED, file=stderr)
+            raise Error(&quot;missing claim&quot;)
+        _claim(args[1] == &quot;--release&quot;)
+        return
+    if len(args) == 3 and args[1] == &quot;--width&quot;:
+        var slot = width_from(args[2])
+        if slot == handoff.PREVIOUS:
+            print(&quot;%arg13 prev_draft_tokens.shape[1]&quot;)
+        elif slot == handoff.CURRENT:
+            print(&quot;%arg10 curr_draft_tokens.shape[1]&quot;)
+        else:
+            print(&quot;%arg12 prev_generated_draft_tokens.shape[1]&quot;)
+        return
+    if len(args) == 4 and args[1] == &quot;--refute-width&quot;:
+        var selected = width_from(args[2])
+        var text = Path(args[3]).read_text()
+        var claim = handoff.width_claim(selected)
+        var denial = admission.replay(text, claim, True)
+        if not denial.refuted():
+            print(denial.kind, file=stderr)
+            raise Error(&quot;width refutation failed&quot;)
+        print(&quot;REFUTED&quot;, len(claim.roots), denial.nodes)
+        return
+    if len(args) == 4 and args[1] == &quot;--project&quot;:
+        var words = programs(
+            Path(args[2]).read_text(), Path(args[3]).read_text()
+        )
+        _ = observed(words, [0])
+        var line = String(words[0])
+        for i in range(1, len(words)):
+            line.write(&quot; &quot;, words[i])
+        print(line)
+        return
+    if len(args) == 6 and args[1] in [&quot;--refute-count&quot;, &quot;--refute-position&quot;]:
+        var request = request_from(args[4])
+        var g = observed(
+            programs(Path(args[2]).read_text(), Path(args[3]).read_text()),
+            request,
+        )
+        var count = args[1] == &quot;--refute-count&quot;
+        var claim = contracts.weighted_count(
+            g, request[0]
+        ) if count else contracts.position(g, 1)
+        var denial = admission.replay(Path(args[5]).read_text(), claim, True)
+        if not denial.refuted():
+            print(denial.kind, file=stderr)
+            print(&quot;BLOCKED&quot;, denial.status)
+            raise Error(&quot;refutation failed&quot;)
+        print(&quot;REFUTED&quot;, len(claim.roots), denial.nodes)
+        return
+    print(admission.UNSUPPORTED, file=stderr)
+    raise Error(
+        &quot;expected --check, --release, --project, --width or a refutation&quot;
+    )
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

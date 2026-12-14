@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>rejection.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">rejection.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Three mathematical objects. The graph supplies a score per column,
+the specification counts a prefix, and the early-exit loop reads a row.
+&quot;&quot;&quot;
+
+from syntax import Terms, CASE, REC
+from logic import either, falsehood, implies, le, lt, nat_fn, remaining, succ
+
+
+def tail(mut t: Terms, mask: Int) -&gt; Int:
+    var i = t.n()
+    return t.lam(i, t.app(mask, succ(t, i)))
+
+
+def first(mut t: Terms, n: Int, mask: Int) -&gt; Int:
+    &quot;&quot;&quot;Number of leading zero bits among the first n entries.&quot;&quot;&quot;
+    var base = t.lam(nat_fn(t), t.zero())
+    var count = t.variable(t.pi(nat_fn(t), t.nat()))
+    var row = nat_fn(t)
+    var rest = t.app(count, tail(t, row))
+    var step = t.lams(
+        [t.n(), count, row],
+        t.add(CASE, t.app(row, t.zero()), succ(t, rest), t.zero()),
+    )
+    return t.app(t.add(REC, n, base, step), mask)
+
+
+def weight(mut t: Terms, n: Int, mask: Int, i: Int) -&gt; Int:
+    &quot;&quot;&quot;(n+1-i) * bit[i] for i&lt;n and 1 at i=n. Only i&lt;=n is observed.&quot;&quot;&quot;
+    var left = remaining(t, n, i)
+    var masked = t.add(CASE, t.app(mask, i), t.zero(), succ(t, left))
+    return t.add(CASE, left, t.one(), masked)
+
+
+def forward(mut t: Terms, n: Int, mask: Int, start: Int, default: Int) -&gt; Int:
+    &quot;&quot;&quot;Run n iterations from start, returning the first hit or default.&quot;&quot;&quot;
+    var base = t.lam(t.n(), default)
+    var rest = nat_fn(t)
+    var i = t.n()
+    var step = t.lams(
+        [t.n(), rest, i],
+        t.add(CASE, t.app(mask, i), t.app(rest, succ(t, i)), i),
+    )
+    return t.app(t.add(REC, n, base, step), start)
+
+
+def scan(mut t: Terms, n: Int, mask: Int) -&gt; Int:
+    return forward(t, n, mask, t.zero(), n)
+
+
+def dominates(mut t: Terms, n: Int, m: Int, winner: Int, i: Int) -&gt; Int:
+    &quot;&quot;&quot;Every in-bounds i is the winner or has strictly smaller weight.&quot;&quot;&quot;
+    var less = lt(t, weight(t, n, m, i), weight(t, n, m, winner))
+    return implies(t, le(t, i, n), either(t, t.eq(i, winner), less))
+
+
+def maximal(mut t: Terms, n: Int, m: Int, candidate: Int) -&gt; Int:
+    &quot;&quot;&quot;No valid column has a strictly larger score. Allow any tie policy.&quot;&quot;&quot;
+    var i = t.n()
+    var better = lt(t, weight(t, n, m, candidate), weight(t, n, m, i))
+    return t.pis([i, t.variable(le(t, i, n)), t.variable(better)], falsehood(t))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

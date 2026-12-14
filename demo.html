@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>demo.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">demo.mojo</h1><p class="fine">verification/</p><pre class="listing"><code>&quot;&quot;&quot;Follow a decoder handoff, its reduction and two MAX optimization decisions.
+
+In a staged source bundle, run `mojo run demo.mojo`. This tour checks
+evidence. Only the live compiler experiment exercises pass continuation.
+&quot;&quot;&quot;
+
+from std.pathlib import Path
+from std.testing import assert_equal
+from arithmetic import arithmetic, capacity
+from evidence import parse, unpack
+from intent import goal
+from kernel import INVALID, MISMATCH
+from model import graph, APPROVED
+from obligations import route_claim
+from projection import decode, Project, MAX_WORDS
+from review import review
+from syntax import Terms
+import admission
+import contracts
+import calibration
+import capacity_proof
+import construct
+import effects
+import handoff
+import handoff_proof
+import inspect_store
+import native_block
+import order
+import effect_proof
+import schedule
+import store_proofs
+import tree_examples
+import tree_proof
+
+
+def reduction() raises:
+    print(&quot;\n2   How many drafts survived?&quot;)
+    var t = arithmetic()
+    capacity(t, t.n(), t.n(), t.n(), t.n())
+    schedule.required(t)
+    schedule.existence(t)
+    var p = order.proofs()
+    var laws = capacity_proof.prove(p)
+    _ = tree_proof.prove(p, laws.transitive)
+    tree_examples.prove(p, laws.smaller)
+    var denial = p.roots.pop()
+    assert_equal(admission.verify(p, t).allows(), True)
+    print(
+        &quot;    VERIFIED  Every covering tree returns a maximal score. Ties are&quot;
+        &quot; allowed.&quot;
+    )
+    var claim = Terms()
+    claim.roots.append(schedule.without_coverage(claim))
+    p.roots = [denial]
+    assert_equal(admission.refute(p, claim).refuted(), True)
+    print(&quot;    REFUTED   Without coverage, a leaf scoring 0 can miss a 1.&quot;)
+
+
+def fusion(complete: Bool) raises:
+    print(&quot;\n3   Did fusion keep the requested index?&quot;)
+    var request = goal(&quot;examples/aba.request&quot;)
+    var prefix = String(&quot;examples/si32&quot;)
+    if complete:
+        assert_equal(goal(&quot;transaction/caller.request&quot;), request)
+        prefix = &quot;transaction/projection&quot;
+    var pair = graph(prefix + &quot;.graph&quot;)
+    var path = (
+        &quot;transaction/evidence.proof&quot; if complete else &quot;examples/si32.proof&quot;
+    )
+    var p = unpack(Path(path).read_text())
+    assert_equal(review(pair, request, p).code, APPROVED)
+    print(
+        &quot;    VERIFIED  Recorded MAP routes A, B, A. Checked&quot;,
+        len(p.roots),
+        &quot;judgments.&quot;,
+    )
+    var score, index = calibration.select(calibration.inputs()[2])
+    var wrong = graph(&quot;examples/both-score.graph&quot;)
+    var denial = unpack(Path(&quot;examples/both-score.refutation&quot;).read_text())
+    for side in range(2):
+        var claim = route_claim(wrong, request, 0, Bool(side))
+        assert_equal(admission.refute(denial, claim).refuted(), True)
+    print(&quot;    REFUTED   Both programs return the score on output 0.&quot;)
+    print(
+        &quot;              On row 2 the score is&quot;, score, &quot;and the index is&quot;, index
+    )
+
+
+def _module(name: String) raises -&gt; String:
+    return Path(String(&quot;programs/&quot;, name, &quot;.mlir&quot;)).read_text()
+
+
+def _driver(name: String, request: List[Int], complete: Bool) raises -&gt; Project:
+    if complete:
+        return decode(
+            native_block.project(_module(&quot;chain&quot;), _module(name)), request
+        )
+    var path = (
+        &quot;examples/driver_dynamic.graph&quot; if name
+        != &quot;wrong-position&quot; else &quot;examples/wrong_position.graph&quot;
+    )
+    var g = decode(parse(Path(path).read_text(), MAX_WORDS), request)
+    if name == &quot;raw&quot;:
+        # Add one before clamping. Later selects discard the unused sum.
+        g.post[effects.WORDS + 5] = 5
+    return g^
+
+
+def _width(complete: Bool, source: Int) raises -&gt; Int:
+    if not complete:
+        return source
+    if source == handoff.CURRENT:
+        return native_block.rollback_source(_module(&quot;current&quot;))
+    var next = _module(&quot;previous&quot;)
+    if source == handoff.GENERATED:
+        # Change one byte at the shape operand. Leave the Mojo resource alone.
+        comptime READ = &quot;@__primitive_15_async(%arg13, %25)&quot;
+        assert_equal(next.count(READ), 1)
+        next = next.replace(READ, &quot;@__primitive_15_async(%arg12, %25)&quot;)
+        # The separate compiler capture changes three location references too.
+        assert_equal(native_block.rollback_source(_module(&quot;generated&quot;)), source)
+    return native_block.rollback_source(next)
+
+
+def decoding(complete: Bool) raises:
+    print(&quot;1   Same kernel, different cache position&quot;)
+    var request = goal(&quot;examples/one.request&quot;)
+    if complete:
+        print(&quot;    Reading complete pre-JIT modules, including the next batch.&quot;)
+    else:
+        print(
+            &quot;    Using recorded driver projections and explicit width choices.&quot;
+        )
+    var g = _driver(&quot;scan&quot;, request, complete)
+    var source = _width(complete, handoff.PREVIOUS)
+    assert_equal(source, handoff.PREVIOUS)
+    var t = contracts.requested(g, request, &quot;handoff&quot;, source)
+    var p = unpack(
+        Path(&quot;programs/handoff.proof&quot;).read_text()
+    ) if complete else construct.claim(&quot;handoff&quot;)
+    assert_equal(admission.verify(p, t).allows(), True)
+    print(
+        &quot;    VERIFIED  Count, tokens, position and handoff.&quot;,
+        len(t.roots),
+        &quot;judgments.&quot;,
+    )
+    var optimistic = 578 + 1 + 7
+    print(
+        &quot;              Staged&quot;,
+        optimistic,
+        &quot;plus 1 accepted minus 7 verified gives&quot;,
+        optimistic + 1 - 7,
+    )
+    for edit in [handoff.GENERATED, handoff.CURRENT]:
+        var slot = _width(complete, edit)
+        assert_equal(slot, edit)
+        # Equal widths conceal both deliberately incorrect bindings.
+        assert_equal(optimistic + 1 - handoff.selected(slot, 7, 7, 7), 580)
+        var stale = contracts.requested(g, request, &quot;handoff&quot;, slot)
+        assert_equal(admission.verify(p, stale).status, MISMATCH)
+        var file = &quot;generated&quot; if slot == handoff.GENERATED else &quot;current&quot;
+        var no = unpack(
+            Path(String(&quot;programs/&quot;, file, &quot;.refutation&quot;)).read_text()
+        ) if complete else handoff_proof.refutation(slot)
+        assert_equal(
+            admission.refute(no, handoff.width_claim(slot)).refuted(), True
+        )
+        var used = handoff.selected(slot, 7, 4, 8)
+        print(
+            &quot;    REFUTED   Using the&quot;,
+            file,
+            &quot;width&quot;,
+            used,
+            &quot;would give&quot;,
+            optimistic + 1 - used,
+        )
+    print(&quot;              All three give 580 when all widths are seven.&quot;)
+    var bad = _driver(&quot;wrong-position&quot;, request, complete)
+    for name in [&quot;count&quot;, &quot;tokens&quot;]:
+        var goals = contracts.requested(bad, request, name)
+        assert_equal(
+            admission.verify(construct.claim(name), goals).allows(), True
+        )
+    var denied = contracts.position(bad, 1)
+    var witness = unpack(
+        Path(&quot;programs/position.refutation&quot;).read_text()
+    ) if complete else effect_proof.refute_position(bad.post, 1)
+    assert_equal(admission.refute(witness, denied).refuted(), True)
+    print(
+        &quot;    REFUTED   The edited position is wrong. Count and tokens still&quot;
+        &quot; check.&quot;
+    )
+    var safe = _driver(&quot;raw&quot;, request, complete)
+    var changed = contracts.requested(safe, request, &quot;handoff&quot;, source)
+    assert_equal(admission.verify(p, changed).allows(), False)
+    var fresh = unpack(
+        Path(&quot;programs/raw.proof&quot;).read_text()
+    ) if complete else construct.claim(&quot;handoff&quot;, hint=safe.post)
+    assert_equal(admission.verify(fresh, changed).allows(), True)
+    print(
+        &quot;    VERIFIED  Adding one to the raw count is safe under the later&quot;
+        &quot; selects.&quot;
+    )
+    var marker = construct.claim(&quot;marker&quot;)
+    assert_equal(
+        admission.verify(marker, contracts.marker_claim()).allows(), True
+    )
+    print(
+        &quot;    VERIFIED  A row of real marker tokens can lose progress and keep a&quot;
+        &quot; valid prefix.&quot;
+    )
+
+
+def _resource(text: String) raises -&gt; String:
+    &quot;&quot;&quot;Encode a literal fragment of the Mojo source embedded in MLIR.&quot;&quot;&quot;
+    var digits = String(&quot;0123456789ABCDEF&quot;)
+    var encoded = List[UInt8]()
+    for byte in text.as_bytes():
+        encoded.append(digits.as_bytes()[Int(byte) &gt;&gt; 4])
+        encoded.append(digits.as_bytes()[Int(byte) &amp; 15])
+    return String(from_utf8=Span(encoded))
+
+
+def mixed_batch(complete: Bool) raises:
+    print(&quot;\n4   When can the driver skip the absent-row check?&quot;)
+    var request = goal(&quot;examples/one.request&quot;)
+    var g = _driver(&quot;scan&quot;, request, False)
+    # Case 12. Change the true operand of select(absent, prompt, accepted+1).
+    assert_equal(g.post[9], 7)
+    g.post[9] = 9
+    effects.validate(g.post)
+    if complete:
+        var chain = _module(&quot;chain&quot;)
+        var old = _resource(&quot;(var_____3, var_____7, var_____9)&quot;)
+        var new = _resource(&quot;(var_____3, var_____9, var_____9)&quot;)
+        assert_equal(chain.count(old), 1)
+        var edited = chain.replace(old, new)
+        var words = native_block.project(edited, _module(&quot;scan&quot;))
+        var observed = decode(words, request)
+        assert_equal(observed.post, g.post)
+        g = observed^
+    var width = _width(complete, handoff.PREVIOUS)
+    var commit = inspect_store.store_claim(g, request, width, 0, 2)
+    var guard = inspect_store.condition(g.post, 0)
+    var no = unpack(
+        Path(&quot;programs/edits/12.refutation&quot;).read_text()
+    ) if complete else store_proofs.counterexample(
+        g.post, 0, [2, 3, 1, 0, 3, 5, 1, 3]
+    )
+    var yes = unpack(
+        Path(&quot;programs/edits/12.proof&quot;).read_text()
+    ) if complete else store_proofs.condition(g.post, 0)
+    assert_equal(len(guard.roots), 16)
+    assert_equal(admission.refute(no, commit).refuted(), True)
+    assert_equal(admission.verify(yes, guard).allows(), True)
+    var required = contracts.requested(g, request, &quot;handoff&quot;, width)
+    # A 16-conclusion guard is invalid as a 42-conclusion release proof.
+    assert_equal(admission.verify(yes, required).status, INVALID)
+    print(&quot;    REFUTED   A commit of one need not cover the prompt chunk.&quot;)
+    print(&quot;              Starting at 5, the shortcut reaches 6 instead of 8.&quot;)
+    print(&quot;    VERIFIED  All five stores agree exactly when every absent row&quot;)
+    print(&quot;              with positive steps has prompt length one.&quot;)
+    print(&quot;              This conditional proof cannot release the program.&quot;)
+
+
+def main() raises:
+    var mode = Path(&quot;mode&quot;).read_text()
+    if mode != &quot;modules\n&quot; and mode != &quot;projections\n&quot;:
+        raise Error(&quot;unknown input mode&quot;)
+    var complete = mode == &quot;modules\n&quot;
+    decoding(complete)
+    reduction()
+    fusion(complete)
+    mixed_batch(complete)
+    print(
+        &quot;\nThe proofs concern these models. Code generation and device&quot;
+        &quot; execution remain trusted.&quot;
+    )
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

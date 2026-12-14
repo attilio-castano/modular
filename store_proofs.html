@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>store_proofs.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">store_proofs.mojo</h1><p class="fine">verification/tests/</p><pre class="listing"><code>&quot;&quot;&quot;Untrusted proof search for the store calibration. Never used to release.&quot;&quot;&quot;
+
+from std.pathlib import Path
+from std.sys import argv
+from syntax import Terms, CASE
+from evidence import encode, parse
+from deduction import refl, transport, flip
+from logic import falsehood, truth, pred, succ
+from projection import decode, numeral, MAX_WORDS
+import effects
+
+
+def counterexample(code: List[Int], side: Int, data: List[Int]) raises -&gt; Terms:
+    &quot;&quot;&quot;Separate two closed numerals by transport across the alleged equality.&quot;&quot;&quot;
+    var field = data[0]
+    var actual = data[6]
+    var wanted = data[7]
+    if field &gt;= effects.FIELDS or actual == wanted:
+        raise Error(&quot;need a distinguishing observation&quot;)
+    var p = Terms()
+    effects.required(p, code)
+    var assumed = p.variable(p.roots[side * effects.FIELDS + field])
+    var row = List[Int]()
+    for j in range(1, 6):
+        row.append(numeral(p, data[j]))
+    var alleged = p.apps(assumed, row)
+    # Drop min(actual, wanted) successors. One result reduces to zero,
+    # the other to a successor. The kernel must check which is which.
+    var x = p.n()
+    var rest = x
+    for _ in range(min(actual, wanted)):
+        rest = pred(p, rest)
+    var yes = truth(p)
+    var no = falsehood(p)
+    var small = actual &lt; wanted
+    var family = p.add(CASE, rest, yes if small else no, no if small else yes)
+    var absurd = transport(p, x, family, alleged, refl(p, p.zero()))
+    p.roots = [p.lam(assumed, absurd)]
+    return p^
+
+
+def condition(code: List[Int], side: Int) -&gt; Terms:
+    &quot;&quot;&quot;Propose an exact guard for eliminating the absent-row commit select.&quot;&quot;&quot;
+    var p = Terms()
+    var s = p.n()
+    var d = p.n()
+    var k = p.n()
+    var q = p.n()
+    var pos = p.n()
+    var params: List[Int] = [s, d, k, q, pos]
+    # On prefill or ordinary decode every store reduces to its specification.
+    for steps, flag in [(p.zero(), d), (succ(p, s), p.zero())]:
+        var want = effects.expected(p, steps, flag, k, q, pos)
+        for j in range(effects.FIELDS):
+            p.roots.append(p.lams(params, refl(p, want[j])))
+
+    # On absent decode transport the equalities at q=1 to any q equal to 1.
+    var steps = succ(p, s)
+    var flag = succ(p, d)
+    var unit = p.variable(p.eq(q, p.one()))
+    var same = flip(p, q, unit)
+    var x = p.n()
+    var got = effects.stores(p, code, side, steps, flag, k, x, pos)
+    var want = effects.expected(p, steps, flag, k, x, pos)
+    var base = effects.expected(p, steps, flag, k, p.one(), pos)
+    for j in range(effects.FIELDS):
+        var family = p.eq(got[j], want[j])
+        var law = transport(p, x, family, same, refl(p, base[j]))
+        p.roots.append(p.lams(params, p.lam(unit, law)))
+    # Necessity. Equality of just the commit lengths reduces to 1 = q.
+    var accepted = p.variable(p.eq(p.one(), q))
+    p.roots.append(p.lams(params, p.lam(accepted, flip(p, p.one(), accepted))))
+    return p^
+
+
+def main() raises:
+    var args = argv()
+    if len(args) not in [3, 11] or args[2] not in [&quot;0&quot;, &quot;1&quot;]:
+        raise Error(
+            &quot;expected GRAPH SIDE [FIELD STEPS ABSENT RAW PROMPT PRIOR ACTUAL&quot;
+            &quot; EXPECTED]&quot;
+        )
+    var g = decode(parse(Path(args[1]).read_text(), MAX_WORDS), [0])
+    if not g.post:
+        raise Error(&quot;expected driver operands&quot;)
+    var side = Int(args[2])
+    if len(args) == 3:
+        print(encode(condition(g.post, side)))
+        return
+    var data = List[Int]()
+    for i in range(3, len(args)):
+        var x = Int(args[i])
+        if x &lt; 0 or x &gt; 32:
+            raise Error(&quot;outside small witness domain&quot;)
+        data.append(x)
+    print(encode(counterexample(g.post, side, data)))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

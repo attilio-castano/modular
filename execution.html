@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>execution.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">execution.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;The flat execute region of the reviewed pre-JIT models.
+
+Resolve temporary names by definition, including forward uses. Keep argument
+numbers, result selectors and every non-name byte. This reader is only used
+with a final check of the complete normalized module against a known profile.
+&quot;&quot;&quot;
+
+comptime _EXEC = &quot;\n  } execute (&quot;
+comptime _CALL = &quot; = mogg.compiled.call @&quot;
+
+
+def _after(text: String, key: StaticString, at: Int = 0) raises -&gt; Int:
+    if text.startswith(key, at):
+        return at + key.byte_length()
+    var offset = text.find(key, at)
+    if offset:
+        var i = Int(offset.value())
+        if (
+            at &lt;= i
+            and i + key.byte_length() &lt;= text.byte_length()
+            and text.startswith(key, i)
+        ):
+            return i + key.byte_length()
+    raise Error(String(&quot;missing execution edge &quot;, key, &quot; at &quot;, at))
+
+
+def _end(text: String, at: Int) raises -&gt; Int:
+    &quot;&quot;&quot;A local name is decimal or an ASCII identifier. No quoted names.&quot;&quot;&quot;
+    var data = text.as_bytes()
+    var j = at
+    while j &lt; len(data):
+        var c = Int(data[j])
+        if not (48 &lt;= c &lt;= 57 or 65 &lt;= c &lt;= 90 or 97 &lt;= c &lt;= 122 or c == 95):
+            break
+        j += 1
+    if j == at or j - at &gt; 64:
+        raise Error(&quot;bad SSA name&quot;)
+    if 48 &lt;= Int(data[at]) &lt;= 57:
+        if j - at &gt; 6 or (j &gt; at + 1 and data[at] == 48):
+            raise Error(&quot;noncanonical SSA number&quot;)
+        for i in range(at + 1, j):
+            if data[i] &lt; 48 or data[i] &gt; 57:
+                raise Error(&quot;mixed SSA number&quot;)
+    return j
+
+
+def _canonical(body: String) raises -&gt; String:
+    # Number all locals before resolving uses. The argument ABI remains
+    # fixed. A local cannot shadow a parameter or another local.
+    var ids = Dict[String, Int]()
+    for part in body.split(&quot;\n&quot;):
+        if not part.startswith(&quot;    %&quot;):
+            continue
+        var line = String(part)
+        var name = String(line[byte = 5 : _end(line, 5)])
+        if name.startswith(&quot;arg&quot;) or name in ids or len(ids) &gt;= 64:
+            raise Error(&quot;ambiguous or excessive SSA definitions&quot;)
+        ids[name] = len(ids)
+    var normalized = String()
+    var data = body.as_bytes()
+    var start = 0
+    for i in range(len(data)):
+        if data[i] != 37:  # %
+            continue
+        var end = _end(body, i + 1)
+        var name = String(body[byte = i + 1 : end])
+        if name.startswith(&quot;arg&quot;):
+            continue
+        if name not in ids:
+            raise Error(&quot;unbound SSA use&quot;)
+        normalized.write(body[byte = start : i + 1], ids[name])
+        start = end
+    normalized.write(body[byte=start:])
+    return normalized^
+
+
+@fieldwise_init
+struct Call(Copyable, Movable):
+    var callee: String
+    var args: List[String]
+
+    def operand(self, i: Int) raises -&gt; String:
+        if i &lt; 0 or i &gt;= len(self.args):
+            raise Error(&quot;missing operand&quot;)
+        return self.args[i].copy()
+
+
+@fieldwise_init
+struct Execution(Movable):
+    var canonical: String
+    var calls: Dict[String, Call]
+    var outputs: List[String]
+
+    def producer(self, value: String, field: Int = -1) raises -&gt; Call:
+        &quot;&quot;&quot;Only accept an explicit result number where the consumer needs it.&quot;&quot;&quot;
+        var key = value.copy()
+        if field != -1:
+            var suffix = String(&quot;#&quot;, field)
+            if not value.endswith(suffix):
+                raise Error(&quot;wrong selected result&quot;)
+            key = String(
+                value[byte = : value.byte_length() - suffix.byte_length()]
+            )
+        if key not in self.calls:
+            raise Error(&quot;expected call result&quot;)
+        return self.calls[key].copy()
+
+    def returned(self, i: Int, field: Int = -1) raises -&gt; Call:
+        if i &lt; 0 or i &gt;= len(self.outputs):
+            raise Error(&quot;missing returned value&quot;)
+        return self.producer(self.outputs[i], field)
+
+
+def _args(text: String) -&gt; List[String]:
+    var values = List[String]()
+    if text.byte_length():
+        for value in text.split(&quot;, &quot;):
+            values.append(String(value))
+    return values^
+
+
+def read_execution(module: String) raises -&gt; Execution:
+    &quot;&quot;&quot;Read one bounded region. Its signature is part of the fixed profile.&quot;&quot;&quot;
+    if module.count(_EXEC) != 1:
+        raise Error(&quot;expected a single execution region&quot;)
+    var begin = _after(module, &quot;\n&quot;, _after(module, _EXEC))
+    var end = _after(module, &quot;\n  }\n&quot;, begin) - 5
+    if end &lt;= begin or end - begin &gt; 65536:
+        raise Error(&quot;unrecognized execute region&quot;)
+    var body = _canonical(String(module[byte=begin:end]))
+    var calls = Dict[String, Call]()
+    var outputs = List[String]()
+    for part in body.split(&quot;\n&quot;):
+        var line = String(part)
+        if line.startswith(&quot;    mef.output &quot;):
+            var at = _after(line, &quot;mef.output &quot;)
+            var stop = _after(line, &quot; : &quot;, at) - 3
+            if outputs:
+                raise Error(&quot;multiple returns&quot;)
+            outputs = _args(String(line[byte=at:stop]))
+        elif line.startswith(&quot;    %&quot;) and line.count(_CALL) == 1:
+            var key = String(line[byte = 4 : _end(line, 5)])
+            var at = _after(line, _CALL)
+            var start = _after(line, &quot;(&quot;, at)
+            var stop = _after(line, &quot;)&quot;, start) - 1
+            calls[key] = Call(
+                String(line[byte = at : start - 1]),
+                _args(String(line[byte=start:stop])),
+            )
+    if not outputs:
+        raise Error(&quot;missing execution results&quot;)
+    var canonical = String(module[byte=:begin], body, module[byte=end:])
+    return Execution(canonical^, calls^, outputs^)
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

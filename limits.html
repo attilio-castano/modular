@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>limits.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">limits.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Representability under explicit capacity hypotheses. No machine axiom.&quot;&quot;&quot;
+
+from syntax import Terms
+from logic import advance, le, nat_fn, succ
+import capacity_proof
+from rejection import scan, weight
+import bounds
+import scan_proof
+
+comptime SMALLER = 16
+comptime FITS = 17
+comptime TRANSITIVE = 18
+comptime WEIGHT = 19
+comptime INDEX = 20
+comptime COMMIT = 21
+comptime POSITION = 22
+
+
+def _corollaries(mut p: Terms):
+    var n = p.n()
+    var m = nat_fn(p)
+    var i = p.n()
+    var cap = p.n()
+    var pos = p.n()
+    var u = succ(p, n)
+    var valid = p.variable(le(p, i, n))
+    var weights = p.variable(le(p, u, cap))
+    var bound = p.apps(p.use(bounds.BOUND), [n, m, i, valid])
+    var trans = p.use(TRANSITIVE)
+    var ok = p.apps(trans, [u, weight(p, n, m, i), cap, bound, weights])
+    p.roots.append(p.lams([n, m, i, cap, valid, weights], ok))
+    var r = scan(p, n, m)
+    var indices = p.variable(le(p, n, cap))
+    var small = p.apps(p.use(scan_proof.IN_RANGE), [n, m])
+    var value = p.apps(trans, [n, r, cap, small, indices])
+    p.roots.append(p.lams([n, m, cap, indices], value))
+    var commit = p.apps(trans, [u, succ(p, r), cap, small, weights])
+    p.roots.append(p.lams([n, m, cap, weights], commit))
+    var room = p.variable(le(p, advance(p, pos, u), cap))
+    var logical = p.apps(p.use(FITS), [u, pos, succ(p, r), cap, small, room])
+    p.roots.append(p.lams([n, m, pos, cap, room], logical))
+
+
+def proofs() -&gt; Terms:
+    var p = scan_proof.proofs()
+    _ = capacity_proof.prove(p)
+    _corollaries(p)
+    return p^
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

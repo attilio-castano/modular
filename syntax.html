@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>syntax.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">syntax.mojo</h1><p class="fine">verification/core/</p><pre class="listing"><code>&quot;&quot;&quot;Untrusted terms. A variable&#x27;s identity is its position in the graph.&quot;&quot;&quot;
+
+comptime PROP = 1
+comptime NAT = 2
+comptime ZERO = 3
+comptime SUCC = 4
+comptime VAR = 5
+comptime PI = 6
+comptime LAM = 7
+comptime APP = 8
+comptime EQ = 9
+comptime REFL = 10
+comptime SUBST = 11
+comptime CASE = 12
+comptime USE = 13
+comptime REC = 14
+comptime INDUCT = 15
+
+
+@fieldwise_init
+struct Node(TrivialRegisterPassable):
+    &quot;&quot;&quot;A tag followed by up to three earlier node indices.&quot;&quot;&quot;
+
+    var tag: Int
+    var a: Int
+    var b: Int
+    var c: Int
+
+
+struct Terms(Copyable, Movable):
+    &quot;&quot;&quot;A shared syntax graph with an ordered list of theorem roots.&quot;&quot;&quot;
+
+    var nodes: List[Node]
+    var roots: List[Int]
+
+    def __init__(out self):
+        self.nodes = List[Node]()
+        self.roots = List[Int]()
+
+    def add(mut self, tag: Int, a: Int = -1, b: Int = -1, c: Int = -1) -&gt; Int:
+        &quot;&quot;&quot;Append a proposed node without claiming it is well formed.&quot;&quot;&quot;
+        self.nodes.append(Node(tag, a, b, c))
+        return len(self.nodes) - 1
+
+    def nat(mut self) -&gt; Int:
+        return self.add(NAT)
+
+    def prop(mut self) -&gt; Int:
+        return self.add(PROP)
+
+    def zero(mut self) -&gt; Int:
+        return self.add(ZERO)
+
+    def one(mut self) -&gt; Int:
+        return self.add(SUCC, self.zero())
+
+    def variable(mut self, domain: Int) -&gt; Int:
+        return self.add(VAR, domain)
+
+    def n(mut self) -&gt; Int:
+        return self.variable(self.nat())
+
+    def eq(mut self, x: Int, y: Int) -&gt; Int:
+        return self.add(EQ, x, y)
+
+    def pi(mut self, x: Int, body: Int) -&gt; Int:
+        return self.add(PI, x, body)
+
+    def lam(mut self, x: Int, body: Int) -&gt; Int:
+        return self.add(LAM, x, body)
+
+    def app(mut self, f: Int, x: Int) -&gt; Int:
+        return self.add(APP, f, x)
+
+    def pis(mut self, args: List[Int], result: Int) -&gt; Int:
+        var term = result
+        for i in range(len(args)):
+            term = self.pi(args[len(args) - 1 - i], term)
+        return term
+
+    def lams(mut self, args: List[Int], result: Int) -&gt; Int:
+        var term = result
+        for i in range(len(args)):
+            term = self.lam(args[len(args) - 1 - i], term)
+        return term
+
+    def apps(mut self, f: Int, args: List[Int]) -&gt; Int:
+        var term = f
+        for x in args:
+            term = self.app(term, x)
+        return term
+
+    def use(mut self, slot: Int) -&gt; Int:
+        &quot;&quot;&quot;Refer to an earlier closed proof by its root node.&quot;&quot;&quot;
+        return self.add(USE, self.roots[slot])
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

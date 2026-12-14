@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>admission.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">admission.mojo</h1><p class="fine">verification/max/</p><pre class="listing"><code>&quot;&quot;&quot;Shared proof decisions. Each MAX adapter owns its independent goals.&quot;&quot;&quot;
+
+from kernel import ACCEPTED, INVALID, MISMATCH, check
+from syntax import Terms
+from evidence import unpack
+
+comptime FUEL = 25_000_000
+comptime VERIFIED = &quot;verified&quot;
+comptime REFUTED = &quot;refuted&quot;
+comptime INVALID_EVIDENCE = &quot;invalid_evidence&quot;
+comptime UNSUPPORTED = &quot;unsupported&quot;
+comptime INCONCLUSIVE = &quot;inconclusive&quot;
+comptime NOT_CHECKED = -1
+
+
+@fieldwise_init
+struct Result(ImplicitlyCopyable):
+    &quot;&quot;&quot;Keep the mathematical outcome separate from legacy adapter codes.&quot;&quot;&quot;
+
+    var kind: StaticString
+    var status: Int
+    var nodes: Int
+
+    def allows(self) -&gt; Bool:
+        return self.kind == VERIFIED and self.status == ACCEPTED
+
+    def refuted(self) -&gt; Bool:
+        return self.kind == REFUTED and self.status == ACCEPTED
+
+
+def unsupported() -&gt; Result:
+    return Result(UNSUPPORTED, NOT_CHECKED, 0)
+
+
+def inconclusive() -&gt; Result:
+    return Result(INCONCLUSIVE, NOT_CHECKED, 0)
+
+
+def verify(proof: Terms, expected: Terms, fuel: Int = FUEL) -&gt; Result:
+    &quot;&quot;&quot;Only the independent caller supplies the proposition to check.&quot;&quot;&quot;
+    var status = check(proof, expected, fuel)
+    var count = len(proof.nodes)
+    if status == ACCEPTED:
+        return Result(VERIFIED, status, count)
+    if status == INVALID or status == MISMATCH:
+        return Result(INVALID_EVIDENCE, status, count)
+    return Result(INCONCLUSIVE, status, count)
+
+
+def refute(proof: Terms, claim: Terms, fuel: Int = FUEL) -&gt; Result:
+    &quot;&quot;&quot;Require a proof of claim -&gt; (forall P : Prop, P) for one named claim.&quot;&quot;&quot;
+    if len(claim.roots) != 1:
+        return unsupported()
+    var negation = claim.copy()
+    var h = negation.variable(negation.roots[0])
+    var p = negation.variable(negation.prop())
+    negation.roots[0] = negation.pis([h, p], p)
+    var result = verify(proof, negation, fuel)
+    if result.allows():
+        return Result(REFUTED, result.status, result.nodes)
+    return result
+
+
+def replay(
+    text: String, expected: Terms, refuting: Bool = False, fuel: Int = FUEL
+) -&gt; Result:
+    &quot;&quot;&quot;Report malformed framing separately from an attempted kernel check.&quot;&quot;&quot;
+    try:
+        var proof = unpack(text)
+        if refuting:
+            return refute(proof, expected, fuel)
+        return verify(proof, expected, fuel)
+    except:
+        return Result(INVALID_EVIDENCE, NOT_CHECKED, 0)
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

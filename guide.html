@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Replay guide · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1>Replay the proofs in Mojo</h1>
+<p>Open <a href="index.html">the interactive article</a> to try the five examples
+without installing anything. The browser illustrates recorded outcomes.
+To check the arguments yourself, unpack the ZIP, open a terminal in
+<code>native-max/</code> and use an installed Mojo toolchain.</p>
+<pre><code class="language-sh">mojo run first_proof.mojo
+mojo run demo.mojo
+</code></pre>
+<p>The first invocation compiles a small program. The tour compiles a larger
+one. Both run on the host CPU. You need no GPU, model, MAX build or
+external prover. The reference environment was Mojo 1.1.0 on Apple
+Silicon. Linux replay remains untested.</p>
+<h2>What should happen?</h2>
+<p>In <a href="first_proof.html">the first proof</a>, look for <code>VERIFIED</code>, <code>MISMATCH</code>
+and <code>INVALID</code>. The last two are deliberate. Repeating a premise proves
+the wrong conclusion. Leaving the variables free loses the assumptions.</p>
+<p><a href="demo.html">The tour</a> should finish successfully after four experiments.</p>
+<ol>
+<li><strong>The next batch.</strong> One accepted draft and one target token advance
+the request from 578 to 580. Two deliberately wrong widths give 579
+and 583. A successful refutation means the checker verified a
+counterexample to the proposed rule.</li>
+<li><strong>The reduction.</strong> A tree that covers every column returns a
+maximum. Ties are allowed. Dropping a column breaks the general
+guarantee.</li>
+<li><strong>Fusion.</strong> The caller requests an index. Two graphs can agree on
+the score instead. Challenging the graphs with the caller's request
+exposes the mistake.</li>
+<li><strong>The mixed batch.</strong> A shortcut commits one token where a prompt
+chunk requires three. The checker establishes the extra condition
+that makes all five modeled stores agree. That conditional proof
+cannot authorize a complete handoff.</li>
+</ol>
+<h2>Challenge the evidence</h2>
+<p>Run the independent reader twice on the recorded inputs.</p>
+<pre><code class="language-sh">mojo run replay.mojo examples/si32.graph examples/aba.request examples/si32.proof
+mojo run replay.mojo --refute candidate 0 examples/both-score.graph examples/aba.request examples/both-score.refutation
+</code></pre>
+<p>Expect <code>ACCEPTED 29</code> and <code>REFUTED candidate output 0</code>. Now change the
+second command from <code>candidate 0</code> to <code>candidate 1</code>. The same evidence
+should fail for a different output.</p>
+<h2>What this download covers</h2>
+<p>The <code>mode</code> file says <code>projections</code>. The reader starts with recorded
+graph descriptions and explicit choices of width. It does not repeat
+compiler extraction, run the live pass or replay all 150 edits. The
+<a href="appendix.html">mathematical appendix</a> explains the assumptions behind
+each claim. The compiler backend and GPU remain outside the proofs.</p>
+<p>To check the extracted files against their manifest, run
+<code>shasum -a 256 -c SHA256SUMS</code> on macOS or <code>sha256sum -c SHA256SUMS</code>
+on Linux. A checksum detects changed bytes. It cannot validate a proof
+or authenticate the person who supplied the files.</p>
+<p>Independent research by Attilio Castano, developed with AI assistance.
+The archive preserves the repository's <code>LICENSE</code>, component license
+texts and third-party notices in <code>Licenses/</code>. The experiment is
+independent of Modular's official releases.</p>
+</main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

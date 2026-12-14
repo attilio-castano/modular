@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>certify.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">certify.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Write one untrusted proof DAG. Success here authorizes nothing.&quot;&quot;&quot;
+
+from std.pathlib import Path
+from std.sys import argv
+from intent import goal
+from evidence import encode, parse
+from projection import decode, MAX_WORDS
+import construct
+import refute
+import effect_proof
+import handoff
+import handoff_proof
+
+
+def _gathers(pair: String) raises -&gt; Tuple[Bool, Bool]:
+    if pair not in [
+        &quot;select/select&quot;,
+        &quot;select/direct&quot;,
+        &quot;direct/select&quot;,
+        &quot;direct/direct&quot;,
+    ]:
+        raise Error(&quot;expected CHAIN/SCAN with select or direct for each&quot;)
+    return pair.startswith(&quot;direct/&quot;), pair.endswith(&quot;/direct&quot;)
+
+
+def _claim() raises:
+    var args = argv()
+    if len(args) == 3 and args[2] == &quot;marker&quot;:
+        print(encode(construct.claim(&quot;marker&quot;)))
+        return
+    if len(args) not in [4, 5] or args[2] == &quot;marker&quot;:
+        raise Error(&quot;expected count|tokens|driver|handoff [CHAIN/SCAN] REQUEST&quot;)
+    var request = goal(args[len(args) - 1])
+    if len(request) != 1 or request[0] != 0:
+        raise Error(&quot;expected a single source 0&quot;)
+    if len(args) == 5:
+        if args[2] not in [&quot;driver&quot;, &quot;handoff&quot;]:
+            raise Error(&quot;this claim has no gather&quot;)
+        var left, right = _gathers(args[3])
+        print(encode(construct.claim(args[2], left, right)))
+    else:
+        print(encode(construct.claim(args[2])))
+
+
+def main() raises:
+    var args = argv()
+    if len(args) == 5 and args[1] == &quot;--adapt&quot;:
+        if args[2] not in [&quot;driver&quot;, &quot;handoff&quot;]:
+            raise Error(&quot;expected --adapt driver|handoff GRAPH REQUEST&quot;)
+        var request = goal(args[4])
+        var g = decode(parse(Path(args[3]).read_text(), MAX_WORDS), request)
+        print(encode(construct.claim(args[2], hint=g.post)))
+        return
+    if len(args) &gt;= 2 and args[1] == &quot;--claim&quot;:
+        _claim()
+        return
+    if len(args) == 4 and args[1] in [&quot;--refute-count&quot;, &quot;--refute-position&quot;]:
+        var request = goal(args[3])
+        var g = decode(parse(Path(args[2]).read_text(), MAX_WORDS), request)
+        if args[1] == &quot;--refute-count&quot;:
+            print(encode(refute.weighted_count(g, request[0])))
+        else:
+            print(encode(effect_proof.refute_position(g.post, 1)))
+        return
+    if len(args) == 3 and args[1] == &quot;--refute-width&quot;:
+        if args[2] not in [&quot;current&quot;, &quot;generated&quot;]:
+            raise Error(&quot;expected current or generated width&quot;)
+        var choice = (
+            handoff.CURRENT if args[2] == &quot;current&quot; else handoff.GENERATED
+        )
+        print(encode(handoff_proof.refutation(choice)))
+        return
+    raise Error(&quot;expected --claim, --adapt or a refutation&quot;)
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

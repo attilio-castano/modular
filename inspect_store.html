@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>inspect_store.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">inspect_store.mojo</h1><p class="fine">verification/tests/</p><pre class="listing"><code>&quot;&quot;&quot;Check one store denial or prove its exact guard. No release interface.&quot;&quot;&quot;
+
+from std.pathlib import Path
+from std.sys import argv
+from syntax import Terms
+from projection import decode, Project
+from logic import implies, succ
+from intent import goal
+from native_block import project, rollback_source
+import effects
+import admission
+import contracts
+
+
+def store_claim(
+    g: Project, request: List[Int], width: Int, side: Int, field: Int
+) raises -&gt; Terms:
+    &quot;&quot;&quot;Select the actual universal equation in the handoff, after the tokens.&quot;&quot;&quot;
+    if side not in [0, 1] or field &lt; 0 or field &gt;= effects.FIELDS:
+        raise Error(&quot;unknown store&quot;)
+    var required = contracts.requested(g, request, &quot;handoff&quot;, width)
+    var prefix = contracts.requested(g, request, &quot;tokens&quot;)
+    var index = len(prefix.roots) + side * effects.FIELDS + field
+    if len(required.roots) != 42 or len(prefix.roots) != 12:
+        raise Error(&quot;unreviewed handoff format&quot;)
+    required.roots = [required.roots[index]]
+    return required^
+
+
+def condition(code: List[Int], side: Int) raises -&gt; Terms:
+    &quot;&quot;&quot;Ask exactly when all five stores agree, independent of reachability.&quot;&quot;&quot;
+    if side not in [0, 1]:
+        raise Error(&quot;unknown program&quot;)
+    var t = Terms()
+    var s = t.n()
+    var d = t.n()
+    var k = t.n()
+    var q = t.n()
+    var prior = t.n()
+    var row: List[Int] = [s, d, k, q, prior]
+    for branch in range(3):
+        var steps = t.zero() if branch == 0 else succ(t, s)
+        var flag = d if branch == 0 else (
+            t.zero() if branch == 1 else succ(t, d)
+        )
+        var stored = effects.stores(t, code, side, steps, flag, k, q, prior)
+        var expected = effects.expected(t, steps, flag, k, q, prior)
+        var unit = t.eq(q, t.one())
+        for j in range(effects.FIELDS):
+            var eq = t.eq(stored[j], expected[j])
+            if branch == 2:
+                eq = implies(t, unit, eq)
+            t.roots.append(t.pis(row, eq))
+        if branch == 2:
+            var commit = t.eq(stored[2], expected[2])
+            t.roots.append(t.pis(row, implies(t, commit, unit)))
+    return t^
+
+
+def main() raises:
+    &quot;&quot;&quot;The reader sees the modules, claim selector, request and proof only.&quot;&quot;&quot;
+    var args = argv()
+    var negative = len(args) == 9 and args[1] == &quot;--refute&quot;
+    if not negative and not (len(args) == 7 and args[1] == &quot;--condition&quot;):
+        raise Error(&quot;unknown store observation&quot;)
+    if args[2] not in [&quot;0&quot;, &quot;1&quot;]:
+        raise Error(&quot;unknown program&quot;)
+    var side = Int(args[2])
+    var at = 4 if negative else 3
+    var request = goal(args[len(args) - 2])
+    var code = project(
+        Path(args[at]).read_text(), Path(args[at + 1]).read_text()
+    )
+    var g = decode(code, request)
+    var required: Terms
+    if negative:
+        var width = rollback_source(Path(args[6]).read_text())
+        required = store_claim(g, request, width, side, Int(args[3]))
+    else:
+        required = condition(g.post, side)
+    var text = Path(args[len(args) - 1]).read_text()
+    var result = admission.replay(text, required, negative)
+    if not (result.refuted() if negative else result.allows()):
+        raise Error(&quot;unproved observation&quot;)
+    print(result.kind, len(required.roots))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

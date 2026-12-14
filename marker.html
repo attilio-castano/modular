@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>marker.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">marker.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Distinguish a target prefix from maximal progress.
+
+In an unpadded row the block driver&#x27;s default absence test counts every
+draft equal to an in-vocabulary marker. An independently supplied flag
+can convey information that a token-only predicate cannot recover.
+&quot;&quot;&quot;
+
+from syntax import Terms, CASE, REC
+from logic import advance, falsehood, nat_fn, succ
+from sequences import different
+from rejection import first, scan
+import driver
+
+
+def hits(mut t: Terms, n: Int, row: Int, mark: Int) -&gt; Int:
+    &quot;&quot;&quot;Natural-valued sum of the equality bits on columns 0 through n-1.&quot;&quot;&quot;
+    var i = t.n()
+    var acc = t.n()
+    var bit = different(t, t.app(row, i), mark)
+    var step = t.lams([i, acc], t.add(CASE, bit, succ(t, acc), acc))
+    return t.add(REC, n, t.zero(), step)
+
+
+def absent(mut t: Terms, n: Int, row: Int, mark: Int) -&gt; Int:
+    var count = hits(t, n, row, mark)
+    return t.add(CASE, different(t, count, n), t.one(), t.zero())
+
+
+def mismatch(mut t: Terms, row: Int) -&gt; Int:
+    &quot;&quot;&quot;The unbudgeted greedy comparison if every proposal is on target.&quot;&quot;&quot;
+    var i = t.n()
+    var token = t.app(row, i)
+    return t.lam(i, different(t, token, token))
+
+
+def required(mut t: Terms):
+    &quot;&quot;&quot;For every marker and positive width, compute the two block outcomes.&quot;&quot;&quot;
+    var n = t.n()
+    var m = t.n()
+    var row = t.lam(t.n(), m)
+    var mask = mismatch(t, row)
+    t.roots.append(t.pis([m, n], t.eq(hits(t, n, row, m), n)))
+    t.roots.append(t.pis([m, n], t.eq(absent(t, n, row, m), t.one())))
+    t.roots.append(t.pis([m, n], t.eq(first(t, n, mask), n)))
+    t.roots.append(t.pis([m, n], t.eq(scan(t, n, mask), n)))
+    var width = succ(t, n)
+    var raw = scan(t, width, mask)
+    var bonus = t.n()
+    var prior = t.n()
+    var z = t.zero()
+    for explicit in range(2):
+        var flag = z if explicit else absent(t, width, row, m)
+        var keep = width if explicit else z
+        var token = bonus if explicit else m
+        var length = succ(t, keep)
+        var spec: List[Int] = [keep, token, length, advance(t, prior, length)]
+        for f in range(4):
+            var actual = driver.observe(
+                t, f, width, width, flag, z, raw, row, bonus, t.one(), prior
+            )
+            t.roots.append(t.pis([m, n, bonus, prior], t.eq(actual, spec[f])))
+
+    # For any fixed width and marker, the same vector cannot certify
+    # absence for padding and presence for every legal proposal vector.
+    var classifier = t.variable(t.pi(nat_fn(t), t.nat()))
+    var x = nat_fn(t)
+    var padding = t.variable(t.eq(t.app(classifier, row), t.one()))
+    var real = t.variable(t.pi(x, t.eq(t.app(classifier, x), z)))
+    t.roots.append(t.pis([m, classifier, padding, real], falsehood(t)))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

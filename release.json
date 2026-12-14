@@ -1,0 +1,9 @@
+{
+  "archive_sha256": "9d7f4531fddd232fd07cc08e23c650d2b2f556c8c5833c1fe303f21c3f00b70f",
+  "example_files": 8,
+  "examples_sha256": "68621a4800055776dcdc95415d46efdf31d34d06eb046f068e7e0264805c6115",
+  "file": "native-max-v0.1.0.zip",
+  "mode": "projections",
+  "replay_sha256": "448d31fd617e336cdd98259b9f06f2ce06454ec5efd32cee3e6fa6a9ecd2a765",
+  "version": "v0.1.0"
+}

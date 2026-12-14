@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>intent.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">intent.mojo</h1><p class="fine">verification/max/</p><pre class="listing"><code>&quot;&quot;&quot;Caller intent travels separately from both proof and program.&quot;&quot;&quot;
+
+from std.pathlib import Path
+from evidence import parse
+
+comptime MAX_COUNT = 256
+
+
+def goal(path: String) raises -&gt; List[Int]:
+    &quot;&quot;&quot;The expected sources are in a separate caller-owned file.&quot;&quot;&quot;
+    var ids = List[Int]()
+    for source in parse(Path(path).read_text(), MAX_COUNT):
+        ids.append(Int(source))
+    return ids^
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

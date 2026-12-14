@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>bindings.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">bindings.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Follow the returned buffers back to the calls that produce them.
+
+The surrounding unmodeled code and the layout of each call are covered
+by the reader&#x27;s independent whole-module profile check.
+&quot;&quot;&quot;
+
+from execution import Call, Execution
+
+
+def _check(condition: Bool) raises:
+    if not condition:
+        raise Error(&quot;unsupported execution binding&quot;)
+
+
+def _buffer(call: Call, slot: Int) raises -&gt; String:
+    &quot;&quot;&quot;Recover the chain and planner slot of a returned tensor.&quot;&quot;&quot;
+    _check(call.callee.startswith(&quot;__primitive_&quot;) and len(call.args) == 3)
+    _check(
+        call.operand(0) == &quot;%arg5&quot; and call.operand(2) == String(&quot;%5#&quot;, slot)
+    )
+    return call.operand(1)
+
+
+def direct_gather(g: Execution) raises -&gt; Bool:
+    &quot;&quot;&quot;Does the final gather consume the same buffer as the accepted count?&quot;&quot;&quot;
+    _check(len(g.outputs) == 6)
+    var accepted = g.returned(1)
+    var gather = g.returned(2, 1)
+    var length = g.returned(3)
+    var position = g.returned(4)
+    var prefill = g.returned(5)
+    _check(gather.callee.startswith(&quot;__static_reshape_slice_slice_&quot;))
+    var direct = gather.operand(8) == accepted.operand(2)
+    var decision = _buffer(accepted, 8 if direct else 9)
+    var commit = _buffer(length, 10)
+    var first = _buffer(prefill, 1 if direct else 8)
+    _check(_buffer(position, 11 if direct else 12) == commit)
+    _check(gather.operand(10) == decision)
+    var writer = g.producer(decision)
+    if direct:
+        var reload = g.producer(commit)
+        _check(reload.callee.startswith(&quot;__slice_slice_sub_&quot;))
+        _check(reload.operand(7) == prefill.operand(2))
+        _check(reload.operand(10) == accepted.operand(2))
+        _check(reload.operand(13) == decision)
+        var tail = len(writer.args) - 3
+        _check(writer.operand(tail) == prefill.operand(2))
+        _check(writer.operand(tail + 1) == accepted.operand(2))
+        _check(writer.operand(tail + 2) == first)
+        _check(
+            g.producer(first).callee.startswith(&quot;__range_static_reshape_equal_&quot;)
+        )
+    else:
+        _check(first == decision and decision == commit)
+        _check(gather.operand(8) == &quot;%5#11&quot;)
+        _check(len(writer.args) &gt;= 5)
+        for i in range(5):
+            _check(
+                writer.operand(len(writer.args) - 5 + i) == String(&quot;%5#&quot;, 8 + i)
+            )
+    return direct
+
+
+def width_read(g: Execution) raises -&gt; Tuple[Bool, String, String]:
+    &quot;&quot;&quot;Trace the cache output through the delta call to the shape writer.
+
+    In the shared form the trim and correction consume a common dimension.
+    The other form computes them separately. In both, the scalar buffer
+    must agree with its producing chain and the dependent allocation.
+    &quot;&quot;&quot;
+    _check(len(g.outputs) == 4)
+    var delta = g.returned(3, 1)
+    var shared = delta.callee.startswith(&quot;__range_static_broadcast_to_3_&quot;)
+    _check(shared or delta.callee.startswith(&quot;__static_broadcast_to_3_range_&quot;))
+    var at = 0 if shared else 7
+    var increment = g.producer(delta.operand(at))
+    _check(
+        increment.callee
+        == (&quot;__add_cast_cast_async&quot; if shared else &quot;__add_async&quot;)
+    )
+    var buffer = delta.operand(at + 1)
+    _check(increment.operand(1) == buffer)
+    _check(increment.operand(2) == delta.operand(at + 2))
+    var allocated = g.producer(increment.operand(2))
+    _check(allocated.callee == &quot;__primitive_12_async&quot;)
+    _check(allocated.operand(0) == increment.operand(0))
+    var shape = g.producer(increment.operand(0))
+    _check(shape.callee == &quot;__primitive_15_async&quot; and len(shape.args) == 2)
+    _check(shape.operand(1) == buffer)
+    _check(g.producer(buffer).callee == &quot;__primitive_12_async&quot;)
+    var trim = g.returned(2, 1)
+    _check(trim.callee.startswith(&quot;__range_cast_1_range_cast_&quot;))
+    _check((trim.operand(4) == delta.operand(at)) == shared)
+    if shared:
+        _check(shape.operand(0) == &quot;%arg10&quot;)
+    return (shared, shape.operand(0), buffer^)
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>deduction.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">deduction.mojo</h1><p class="fine">verification/mathematics/</p><pre class="listing"><code>&quot;&quot;&quot;Small proof constructors. Every resulting term is checked by kernel.mojo.&quot;&quot;&quot;
+
+from syntax import Terms, INDUCT, SUBST, REFL
+from logic import implies, prop_var
+
+
+def refl(mut p: Terms, x: Int) -&gt; Int:
+    return p.add(REFL, x)
+
+
+def transport(mut p: Terms, x: Int, body: Int, eq: Int, value: Int) -&gt; Int:
+    &quot;&quot;&quot;Move a proof of body(left) across an equality left = right.&quot;&quot;&quot;
+    return p.add(SUBST, p.lam(x, body), eq, value)
+
+
+def flip(mut p: Terms, a: Int, ab: Int) -&gt; Int:
+    var x = p.n()
+    return transport(p, x, p.eq(x, a), ab, refl(p, a))
+
+
+def chain(mut p: Terms, a: Int, ab: Int, bc: Int) -&gt; Int:
+    var x = p.n()
+    return transport(p, x, p.eq(a, x), bc, ab)
+
+
+def congruent(mut p: Terms, x: Int, body: Int, a: Int, eq: Int) -&gt; Int:
+    var start = p.app(p.lam(x, body), a)
+    return transport(p, x, p.eq(start, body), eq, refl(p, start))
+
+
+def induction(
+    mut p: Terms, k: Int, body: Int, base: Int, prior: Int, step: Int
+) -&gt; Int:
+    &quot;&quot;&quot;Prove forall k, body(k) with the supplied induction hypothesis.&quot;&quot;&quot;
+    return p.add(INDUCT, p.lam(k, body), base, p.lams([k, prior], step))
+
+
+def cases(mut p: Terms, k: Int, body: Int, base: Int, step: Int) -&gt; Int:
+    return induction(p, k, body, base, p.variable(body), step)
+
+
+def split(
+    mut p: Terms, x: Int, goal: Int, k: Int, at_zero: Int, at_succ: Int
+) -&gt; Int:
+    &quot;&quot;&quot;Given 0=x -&gt; G and S k=x -&gt; G, prove G.&quot;&quot;&quot;
+    var family = implies(p, p.eq(k, x), goal)
+    return p.apps(cases(p, k, family, at_zero, at_succ), [x, refl(p, x)])
+
+
+def inject(mut p: Terms, a: Int, b: Int, proof: Int, left: Bool) -&gt; Int:
+    var r = prop_var(p)
+    var f = p.variable(implies(p, a, r))
+    var g = p.variable(implies(p, b, r))
+    return p.lams([r, f, g], p.app(f if left else g, proof))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

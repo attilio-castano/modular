@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>projection.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">projection.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Typed observations of one dynamic mask in two complete driver programs.&quot;&quot;&quot;
+
+from syntax import Terms, CASE
+from logic import falsehood, le, lt, remaining, succ
+import effects
+
+comptime MAX_WORDS = 13 + 2 * effects.WORDS
+
+
+@fieldwise_init
+struct Project(Copyable, Movable):
+    &quot;&quot;&quot;The variable fields of the v6 driver record. Both sources are slot 0.&quot;&quot;&quot;
+
+    var sentinel: Int
+    var index: Int
+    var start: Int
+    var default: Int
+    var origin: Int
+    var post: List[Int]
+
+    def materialize(self, mut t: Terms, m: Int) -&gt; Int:
+        &quot;&quot;&quot;A shift by one is a deliberate negative control.&quot;&quot;&quot;
+        var i = t.n()
+        var j = i if self.origin == 0 else succ(t, i)
+        return t.lam(i, t.app(m, j))
+
+    def initial(self, mut t: Terms, n: Int) -&gt; Int:
+        return n if self.default else t.zero()
+
+
+def _read(words: List[Int32], at: Int, n: Int, limit: Int) raises -&gt; List[Int]:
+    var result = List[Int]()
+    for i in range(at, at + n):
+        var x = Int(words[i])
+        if x &lt; 0 or x &gt; limit:
+            raise Error(&quot;out of domain&quot;)
+        result.append(x)
+    return result^
+
+
+def decode(words: List[Int32], request: List[Int]) raises -&gt; Project:
+    &quot;&quot;&quot;Require two symbolic dimensions, one site and a single requested mask.&quot;&quot;&quot;
+    if len(words) != MAX_WORDS or words[0] != 6:
+        raise Error(&quot;expected a complete driver projection&quot;)
+    if words[1] != 0 or words[2] != 0 or words[3] != 1:
+        raise Error(&quot;unreviewed dynamic ABI&quot;)
+    if len(request) != 1 or request[0] != 0:
+        raise Error(&quot;unknown requested mask&quot;)
+    var flags = _read(words, 4, 4, 1)
+    # Each side must load slot zero and return the only dispatch.
+    _ = _read(words, 8, 4, 0)
+    var origin = _read(words, 12, 1, 1)
+    var post = _read(words, 13, 2 * effects.WORDS, 16)
+    effects.validate(post)
+    return Project(flags[0], flags[1], flags[2], flags[3], origin[0], post^)
+
+
+def numeral(mut t: Terms, x: Int) -&gt; Int:
+    var value = t.zero()
+    for _ in range(x):
+        value = succ(t, value)
+    return value
+
+
+def bank(mut t: Terms) -&gt; Int:
+    &quot;&quot;&quot;An arbitrary input, row, column to natural function.&quot;&quot;&quot;
+    return t.variable(t.pis([t.n(), t.n(), t.n()], t.nat()))
+
+
+def score(mut t: Terms, g: Project, n: Int, m: Int, i: Int) -&gt; Int:
+    &quot;&quot;&quot;Range starts at n + 1 with step -1. Append the observed sentinel.&quot;&quot;&quot;
+    var left = remaining(t, n, i)
+    var bit = t.add(CASE, left, numeral(t, g.sentinel), t.app(m, i))
+    return t.add(CASE, bit, t.zero(), remaining(t, succ(t, n), i))
+
+
+def best(mut t: Terms, g: Project, n: Int, m: Int, k: Int) -&gt; Int:
+    &quot;&quot;&quot;This score, independently of the mathematical descending weights.&quot;&quot;&quot;
+    var i = t.n()
+    var bigger = lt(t, score(t, g, n, m, k), score(t, g, n, m, i))
+    var valid = t.variable(le(t, i, n))
+    return t.pis([i, valid, t.variable(bigger)], falsehood(t))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

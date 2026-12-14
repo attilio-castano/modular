@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>slicing.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">slicing.mojo</h1><p class="fine">verification/max/decoding/</p><pre class="listing"><code>&quot;&quot;&quot;Remove dead construction steps on the producer side only.&quot;&quot;&quot;
+
+from syntax import Terms
+
+
+def take(mut roots: List[Int], p: Terms, start: Int):
+    &quot;&quot;&quot;Remember the conclusions produced by one named construction.&quot;&quot;&quot;
+    for i in range(start, len(p.roots)):
+        roots.append(p.roots[i])
+
+
+def compact(p: Terms) raises -&gt; Terms:
+    &quot;&quot;&quot;Restrict a proof to its roots&#x27; ancestors, retaining sharing and binders.
+
+    Edges, even those of USE, refer to earlier nodes. Preserve that order
+    and remap variable identities in one pass after marking dependencies.
+    The kernel still checks every node of the submitted graph.
+    &quot;&quot;&quot;
+    var index = List[Int](length=len(p.nodes) + 1, fill=-1)
+    # Reserve slot zero so the unused edge -1 maps to -1.
+    for root in p.roots:
+        if root &lt; 0 or root &gt;= len(p.nodes):
+            raise Error(&quot;unknown conclusion&quot;)
+        index[1 + root] = 0
+    for i in range(len(p.nodes) - 1, -1, -1):
+        if index[i + 1] &lt; 0:
+            continue
+        var n = p.nodes[i]
+        for edge in [n.a, n.b, n.c]:
+            if edge &lt; -1 or edge &gt;= i:
+                raise Error(&quot;invalid proof edge&quot;)
+            if edge &gt;= 0:
+                index[1 + edge] = 0
+    var result = Terms()
+    for i in range(len(p.nodes)):
+        if index[i + 1] &gt;= 0:
+            var n = p.nodes[i]
+            index[1 + i] = result.add(
+                n.tag, index[1 + n.a], index[1 + n.b], index[1 + n.c]
+            )
+    for root in p.roots:
+        result.roots.append(index[1 + root])
+    return result^
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

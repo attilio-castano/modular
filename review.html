@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>review.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">review.mojo</h1><p class="fine">verification/max/fusion/</p><pre class="listing"><code>&quot;&quot;&quot;Check candidate terms and diagnose concrete violations independently.&quot;&quot;&quot;
+
+import admission
+from kernel import EXHAUSTED, MISMATCH
+from syntax import Terms
+from model import APPROVED, REFUSED, INCONCLUSIVE, BUDGET, Pair
+from obligations import required
+
+
+@fieldwise_init
+struct _Walk(ImplicitlyCopyable):
+    &quot;&quot;&quot;A position denotes an output for a route or a site for a local check.&quot;&quot;&quot;
+
+    var code: Int
+    var reason: StaticString
+    var position: Int
+
+
+def _explain(pair: Pair, request: List[Int]) -&gt; _Walk:
+    # Run only after signed-domain checks. This finite cross-check follows
+    # SSA references directly. It cannot authorize a rewrite on its own.
+    var k = len(pair.sites)
+    var casts = List[Bool](length=k, fill=False)
+    var stores = List[Bool](length=k, fill=False)
+    var fused = List[Bool](length=k, fill=False)
+    for j in range(len(request)):
+        var c = pair.before[j]
+        var old = pair.sites[c].cast_load
+        var new = pair.after[j]
+        var s = pair.sites[old]
+        var t = pair.sites[new]
+        if s.loaded != request[j] or s.stored_field != 1:
+            return _Walk(REFUSED, &quot;original route&quot;, j)
+        if t.fused_load != request[j] or t.field != 1:
+            return _Walk(REFUSED, &quot;candidate route&quot;, j)
+        casts[c] = True
+        stores[old] = True
+        fused[new] = True
+    for i in range(k):
+        var s = pair.sites[i]
+        if (
+            s.original != s.loaded
+            or s.fused != s.fused_load
+            or s.producer != s.cast_load
+        ):
+            return _Walk(REFUSED, &quot;load binding&quot;, i)
+        if s.score_owner != 0 or s.index_owner != 1:
+            return _Walk(REFUSED, &quot;ownership&quot;, i)
+        if s.field != s.forwarded or s.direct_slot != 0 or s.call_slot != 1:
+            return _Walk(REFUSED, &quot;forwarding&quot;, i)
+        if not casts[i]:
+            return _Walk(REFUSED, &quot;unused cast&quot;, i)
+        if not stores[i]:
+            return _Walk(REFUSED, &quot;unused store&quot;, i)
+        if not fused[i]:
+            return _Walk(REFUSED, &quot;unused fused row&quot;, i)
+    return _Walk(APPROVED, &quot;complete&quot;, -1)
+
+
+@fieldwise_init
+struct Verdict(ImplicitlyCopyable):
+    &quot;&quot;&quot;Keep the v3 ABI and diagnostics separate from proof classification.&quot;&quot;&quot;
+
+    var code: Int
+    var reason: StaticString
+    var position: Int
+    var outcome: admission.Result
+
+
+def review(
+    pair: Pair, request: List[Int], proof: Terms, fuel: Int = admission.FUEL
+) -&gt; Verdict:
+    &quot;&quot;&quot;Require a kernel judgment and a separate executable check.&quot;&quot;&quot;
+    var domain = pair.domain(request)
+    if domain != APPROVED:
+        var outcome = (
+            admission.inconclusive() if domain
+            == BUDGET else admission.unsupported()
+        )
+        return Verdict(domain, &quot;domain&quot;, -1, outcome)
+    var result = admission.verify(proof, required(pair, request), fuel)
+    if result.status == EXHAUSTED:
+        return Verdict(BUDGET, &quot;proof budget&quot;, -1, result)
+    var walk = _explain(pair, request)
+    if result.allows() and walk.code == APPROVED:
+        return Verdict(APPROVED, walk.reason, walk.position, result)
+    if result.status == MISMATCH and walk.code == REFUSED:
+        # A witnessed bad route can stop fusion. Only a separate proof
+        # of the negated route can establish a refutation.
+        return Verdict(REFUSED, walk.reason, walk.position, result)
+    if result.allows():
+        result = admission.inconclusive()
+    return Verdict(INCONCLUSIVE, &quot;evidence or checker disagreement&quot;, -1, result)
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>replay.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">replay.mojo</h1><p class="fine">verification/max/fusion/</p><pre class="listing"><code>&quot;&quot;&quot;Check serialized evidence in a fresh process without any proof producer.&quot;&quot;&quot;
+
+from std.pathlib import Path
+from std.sys import argv
+from intent import goal
+from evidence import parse, unpack
+import admission
+from model import graph, APPROVED
+from obligations import route_claim
+from review import review
+
+
+def main() raises:
+    var args = argv()
+    var refute = len(args) == 7 and args[1] == &quot;--refute&quot;
+    if len(args) != 4 and not refute:
+        raise Error(
+            &quot;usage: replay [--refute original|candidate OUTPUT]&quot;
+            &quot; PROJECTION REQUEST PROOF&quot;
+        )
+    var at = 4 if refute else 1
+    var pair = graph(args[at])
+    var request = goal(args[at + 1])
+    var proof = unpack(Path(args[at + 2]).read_text())
+    if refute:
+        if args[2] != &quot;original&quot; and args[2] != &quot;candidate&quot;:
+            raise Error(&quot;expected original or candidate&quot;)
+        var output = Int(parse(args[3] + &quot;\n&quot;, 1)[0])
+        var g = route_claim(pair, request, output, args[2] == &quot;candidate&quot;)
+        if not admission.refute(proof, g).refuted():
+            raise Error(&quot;unproved refutation&quot;)
+        print(&quot;REFUTED&quot;, args[2], &quot;output&quot;, output)
+        return
+    var result = review(pair, request, proof)
+    if result.code != APPROVED:
+        print(&quot;BLOCKED&quot;, result.code, result.reason, result.position)
+        raise Error(&quot;proof did not establish the required propositions&quot;)
+    print(&quot;ACCEPTED&quot;, len(proof.roots), &quot;closed judgments&quot;)
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

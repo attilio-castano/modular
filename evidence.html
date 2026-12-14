@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>evidence.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">evidence.mojo</h1><p class="fine">verification/core/</p><pre class="listing"><code>&quot;&quot;&quot;A small, versioned text format. Only the verifier supplies the goals.&quot;&quot;&quot;
+
+from syntax import Terms
+
+comptime MAX_PROOF_WORDS = 1_100_000
+
+
+def encode(proof: Terms) -&gt; String:
+    &quot;&quot;&quot;Serialize a proposed DAG without executable code or expected types.&quot;&quot;&quot;
+    var text = String(&quot;1 &quot;)
+    text.write(len(proof.nodes), &quot; &quot;, len(proof.roots))
+    for node in proof.nodes:
+        text.write(&quot; &quot;, node.tag, &quot; &quot;, node.a, &quot; &quot;, node.b, &quot; &quot;, node.c)
+    for root in proof.roots:
+        text.write(&quot; &quot;, root)
+    return text^
+
+
+def parse(text: String, limit: Int) raises -&gt; List[Int32]:
+    &quot;&quot;&quot;Read one LF-terminated line of canonical signed 32-bit decimals.&quot;&quot;&quot;
+    var bytes = text.as_bytes()
+    var n = len(bytes)
+    if n &lt; 2 or n &gt; 12 * limit or bytes[n - 1] != 10:
+        raise Error(&quot;expected a bounded line ending in LF&quot;)
+    var words = List[Int32]()
+    var i = 0
+    while i &lt; n:
+        var minus = bytes[i] == 45
+        if minus:
+            i += 1
+        var start = i
+        var value = 0
+        while i &lt; n and bytes[i] &gt;= 48 and bytes[i] &lt;= 57:
+            value = value * 10 + Int(bytes[i]) - 48
+            if value &gt; 2147483647 + Int(minus):
+                raise Error(&quot;word outside signed i32&quot;)
+            i += 1
+        if i == start or (bytes[start] == 48 and (minus or i - start &gt; 1)):
+            raise Error(&quot;invalid decimal&quot;)
+        if i &gt;= n or (bytes[i] != 32 and i != n - 1):
+            raise Error(&quot;invalid separator&quot;)
+        if len(words) &gt;= limit:
+            raise Error(&quot;too many words&quot;)
+        words.append(Int32(-value if minus else value))
+        i += 1
+    return words^
+
+
+def unpack(text: String) raises -&gt; Terms:
+    &quot;&quot;&quot;Frame a proof. Node validity, typing and closure belong to the kernel.&quot;&quot;&quot;
+    var w = parse(text, MAX_PROOF_WORDS)
+    if len(w) &lt; 3 or w[0] != 1 or w[1] &lt; 1 or w[2] &lt; 1:
+        raise Error(&quot;unsupported proof format&quot;)
+    var nodes = Int(w[1])
+    var roots = Int(w[2])
+    if 3 + 4 * nodes + roots != len(w):
+        raise Error(&quot;incorrect proof length&quot;)
+    var p = Terms()
+    for i in range(nodes):
+        var j = 3 + 4 * i
+        _ = p.add(Int(w[j]), Int(w[j + 1]), Int(w[j + 2]), Int(w[j + 3]))
+    for i in range(roots):
+        p.roots.append(Int(w[3 + 4 * nodes + i]))
+    return p^
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

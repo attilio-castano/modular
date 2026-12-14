@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Mathematical appendix · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1>What exactly did the Mojo checker prove?</h1>
+<p>Start with <a href="first_proof.html">the one-step proof</a> or follow the four
+experiments in <a href="demo.html">the native tour</a>. The filenames below refer
+to the unpacked bundle. The <a href="index.html">interactive page</a> illustrates
+the arithmetic and displays recorded decisions. Only the Mojo programs
+check derivations.</p>
+<h2>1. Which width belongs to the previous batch?</h2>
+<p>For a carried request, let <code>p</code> be its logical position before a one-token
+decode. The host reserves a place for that token and <code>n</code> more for the
+proposals under verification. The target accepts <code>k</code> proposals. The
+correct next position is <code>x = p + 1 + k</code>. A later operation adjusts the
+reservation by <code>k − u</code>, where <code>u</code> comes from a tensor shape.</p>
+<p>The proof uses an equation over naturals. This avoids accidentally
+turning a negative correction into a saturating subtraction.</p>
+<pre><code class="language-text">              x + u = (p + 1 + n) + k
+    (p + 1 + k) + u = (p + 1 + k) + n
+                  u = n
+</code></pre>
+<p>Both directions matter. Swapping the two increments shows that the
+previous width works. Cancellation shows that any solution for the
+desired position uses that width. With the width fixed, cancellation
+also makes the position unique. The small example applies predecessor
+to an equality of successors. In <code>increment_proof.mojo</code>, induction lifts
+that step to arbitrary shared increments. <code>handoff_proof.mojo</code> uses the
+result to reason about the stored position.</p>
+<p>For <code>p = 578, n = 7, k = 1</code> the reservation is 586. The next module can
+read three different dimensions in the reviewed one-device interface.</p>
+<table>
+<thead>
+<tr>
+<th>Caller operand</th>
+<th style="text-align:right">Width in this example</th>
+<th style="text-align:right">Updated position</th>
+<th>Universal claim</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>%arg13</code> previous verified drafts</td>
+<td style="text-align:right">7</td>
+<td style="text-align:right">580</td>
+<td>Verified</td>
+</tr>
+<tr>
+<td><code>%arg12</code> previous generated drafts</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">579</td>
+<td>Refuted</td>
+</tr>
+<tr>
+<td><code>%arg10</code> current drafts</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">583</td>
+<td>Refuted</td>
+</tr>
+</tbody>
+</table>
+<p>The two refutations instantiate the equation at <strong>p = 0</strong> with the same
+widths and accepted count. Translating every position by 578 makes the
+effect easier to see. If the three widths happen to coincide, even the
+edited programs give 580 for this example. The refutations concern
+arbitrary width changes. A scheduler that guaranteed equal widths would
+permit a different contract.</p>
+<p>The one-byte edit changes <code>13</code> to <code>12</code> in a single call in <code>previous.mlir</code>.
+The embedded Mojo stays byte-identical. The separately captured
+<code>generated.mlir</code> also differs in location references. In the complete
+tour, <code>native_block.mojo</code> follows both bindings from the shape read into
+the update. These are deliberate controls. The original code reads the
+previous verification width.</p>
+<h2>2. How do we know the accepted count?</h2>
+<p>Append a true sentinel to a rejection mask of length <code>n</code>. At columns
+<code>0 ≤ i ≤ n</code> give each rejection weight <code>n + 1 − i</code> and each other bit
+weight zero. For example, with rejections at 1 and 5 the scores are</p>
+<pre><code class="language-text">column   0  1  2  3  4  5  6  end
+score    0  7  0  0  0  3  0   1
+</code></pre>
+<p>The first rejection is the unique maximizer. Earlier scores are zero
+and later scores are strictly smaller. If all proposals match, the
+sentinel wins at <code>n</code>, including when <code>n = 0</code>. A forward scan therefore
+returns the same <strong>index</strong>.</p>
+<p>In <code>tree_proof.mojo</code> the invariant is that the winner is a valid index
+and dominates every visited score. A leaf has the property. A comparison
+preserves it on the union of the two visited sets. Coverage gives global
+maximality, even with duplicate visits, reassociation and either winner
+on a tie. The particular weights then give uniqueness. Without coverage
+a single leaf at column zero on scores <code>[0, 1]</code> suffices to refute the
+general claim. Actual device coverage remains an assumption.</p>
+<h2>3. Could both programs agree and still be wrong?</h2>
+<p>Yes. The separate MAP experiment uses a typed projection of a small
+reduction and widening pattern over 4 × 16 inputs. Let <code>V(s,r,f)</code>
+denote a row observation on input <code>s</code>, row <code>r</code> and field <code>f</code>, including
+the common widening. Zero selects the score and one the index.
+For each output <code>j</code> on <strong>each</strong> side, <code>obligations.mojo</code> asks for</p>
+<pre><code class="language-text">∀ r V, V(actual_source[j], r, actual_field[j]) = V(request[j], r, 1).
+</code></pre>
+<p>The caller supplies <code>request</code>. Quantifying over <code>V</code> prevents an accidental
+equality of numerical results from justifying a different route. A row
+with maximum 10 at column 2 makes this visible. Both are legal indices.
+There are separate obligations for wiring and coverage of the reduction,
+cast and store sites. The theorem assumes a common interpretation of
+the row operation. It leaves floating-point behavior and tie policies
+to that interpretation.</p>
+<h2>4. What would justify dropping a select?</h2>
+<p>Consider edit 12 in the complete bundle. Write <code>q</code> for the number of
+prompt tokens in this chunk. A batch can be decoding while one of its
+rows has no proposals. The accepted count for that row is clamped to
+zero. The original commit rule uses <code>q</code>. The shortcut uses <code>0 + 1</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Branch</th>
+<th>Original commit</th>
+<th>Edited commit</th>
+<th>Condition for all five stores</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Zero steps</td>
+<td>q</td>
+<td>q</td>
+<td>Always</td>
+</tr>
+<tr>
+<td>Positive steps, proposals present</td>
+<td>k + 1</td>
+<td>k + 1</td>
+<td>Always</td>
+</tr>
+<tr>
+<td>Positive steps, proposals absent</td>
+<td>q</td>
+<td>1</td>
+<td>Exactly q = 1</td>
+</tr>
+</tbody>
+</table>
+<p>The five stores are prefill, accepted count, committed length, gather
+index and logical position. For each branch <code>inspect_store.mojo</code> asks
+for five equalities, adding the premise <code>q = 1</code> only in the last branch.
+A sixteenth judgment proves necessity there. Equality of commit lengths
+alone implies <code>q = 1</code>. A chunk of length three starting at five gives a
+counterexample to the unrestricted commit claim. The two positions are
+eight and six. The guard says what an upstream analysis would need to
+establish. The experiment does not establish that a scheduler does so.</p>
+<h2>Where the evidence ends</h2>
+<ul>
+<li><strong>Proof checking.</strong> A reader constructs ordered goals from the programs
+and the independent caller request. An untrusted producer proposes terms.
+<code>kernel.mojo</code> checks closure, types and equality by computation. To
+refute a selected proposition <code>P</code>, it checks a derivation of
+<code>P → (∀ Q : Prop, Q)</code>. Invalid evidence, an unsupported program and
+exhausted resources each leave the proposition undecided.</li>
+<li><strong>From bytes to statements.</strong> The MAP pass extracts typed facts before
+the candidate leaves a private clone. Portable replay starts at those
+facts. The complete decoding reader parses specific pre-JIT modules,
+interprets selected operands and checks fingerprints for fixed parts.
+A digest identifies bytes. The meaning assigned to them still requires
+review. The projection-only bundle starts after this parsing step.</li>
+<li><strong>Use of a decision.</strong> The opt-in MAP pass controls whether compilation
+continues with the candidate. The separate decoding reader emits only
+the checked scan bytes after a full handoff proof. A caller must use
+those bytes with the same next module and bindings. These experiments
+exercise different compiler boundaries.</li>
+<li><strong>Trust.</strong> Assume the calculus, checker implementation, Mojo toolchain,
+reader, goal construction and caller intent. Also assume successful
+primitive execution, representable arithmetic, shared greedy choices,
+the stated host reservation and a unique carried-row mapping. CPU
+comparisons and mutation tests can expose errors in these assumptions.
+Backend correctness, GPU execution and physical KV storage remain open.</li>
+</ul>
+</main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>arithmetic.mojo · Mojo and MAX</title>
+<link rel="stylesheet" href="reader.css">
+</head><body id="top">
+<header><nav class="bar" aria-label="Research">
+<a href="index.html">← Article</a><a href="guide.html">Replay</a>
+<a href="source.html">Source</a><a href="native-max-v0.1.0.zip" download>ZIP ↓</a>
+</nav></header>
+<main><div class="byline">Mojo and MAX · v0.1.0</div>
+<h1 class="filename">arithmetic.mojo</h1><p class="fine">verification/mathematics/</p><pre class="listing"><code>&quot;&quot;&quot;Order and capacity statements independent of any implementation.&quot;&quot;&quot;
+
+from syntax import Terms
+from logic import advance, falsehood, le, lt, succ
+
+
+def arithmetic() -&gt; Terms:
+    &quot;&quot;&quot;Reflexivity, weakening, asymmetry, successor shift and zero origin.&quot;&quot;&quot;
+    var t = Terms()
+    var a = t.n()
+    var b = t.n()
+    t.roots.append(t.pi(b, le(t, b, b)))
+    t.roots.append(t.pis([b, a, t.variable(lt(t, a, b))], le(t, a, b)))
+    t.roots.append(
+        t.pis(
+            [b, a, t.variable(lt(t, a, b)), t.variable(lt(t, b, a))],
+            falsehood(t),
+        )
+    )
+    t.roots.append(
+        t.pis(
+            [b, a],
+            t.eq(advance(t, succ(t, a), b), succ(t, advance(t, a, b))),
+        )
+    )
+    t.roots.append(t.pi(b, t.eq(advance(t, t.zero(), b), b)))
+    return t^
+
+
+def capacity(mut t: Terms, n: Int, i: Int, pos: Int, limit: Int):
+    &quot;&quot;&quot;Weakening, monotonicity of advancement and transitivity.&quot;&quot;&quot;
+    t.roots.append(
+        t.pis([limit, i, t.variable(le(t, succ(t, i), limit))], le(t, i, limit))
+    )
+    t.roots.append(
+        t.pis(
+            [
+                n,
+                pos,
+                i,
+                limit,
+                t.variable(le(t, i, n)),
+                t.variable(le(t, advance(t, pos, n), limit)),
+            ],
+            le(t, advance(t, pos, i), limit),
+        )
+    )
+    t.roots.append(
+        t.pis(
+            [n, i, limit, t.variable(le(t, i, n)), t.variable(le(t, n, limit))],
+            le(t, i, limit),
+        )
+    )
+
+
+def increments(mut t: Terms):
+    &quot;&quot;&quot;Successive increments commute. Either argument cancels.&quot;&quot;&quot;
+    var a = t.n()
+    var b = t.n()
+    var c = t.n()
+    t.roots.append(
+        t.pis(
+            [b, c, a],
+            t.eq(
+                advance(t, advance(t, a, c), b), advance(t, advance(t, a, b), c)
+            ),
+        )
+    )
+    var same_steps = t.eq(advance(t, a, c), advance(t, b, c))
+    t.roots.append(t.pis([c, a, b, t.variable(same_steps)], t.eq(a, b)))
+    var same_start = t.eq(advance(t, c, a), advance(t, c, b))
+    t.roots.append(t.pis([c, a, b, t.variable(same_start)], t.eq(a, b)))
+</code></pre></main>
+<footer><span>Attilio Castano · Independent research</span>
+<a href="#top">Back to top ↑</a></footer></body></html>
